@@ -130,14 +130,13 @@ def main(key: str, manifest_only: bool = False) -> int:
     if stage.exists():
         shutil.rmtree(stage)
     shutil.copytree(src, stage)
-    # MakeAppx รับชื่อไฟล์ที่มีช่องว่างไม่ได้ (0x8007007b) — ไฟล์แบบนี้มีแค่ข้อมูลตัวอย่างของ setuptools ที่โปรแกรมไม่ใช้
-    # (ชุดทดสอบหลังติดตั้ง MSIX ยืนยันว่าโปรแกรมยังทำงานได้)
-    for f in sorted(stage.rglob("* *"), reverse=True):
-        print("removed from MSIX (space in name):", ascii(str(f.relative_to(stage))))
-        if f.is_dir():
-            shutil.rmtree(f)
-        else:
-            f.unlink()
+    # MakeAppx ไม่รับไฟล์ชื่อ [Content_Types].xml ในเนื้อแพ็กเกจ (ชื่อสงวนของไฟล์แพ็กเกจเอง, 0x8007007b)
+    # มีแค่ในโฟลเดอร์ต้นแบบ docx/templates/default-docx-template ของ python-docx ที่โปรแกรมไม่ใช้
+    # (python-docx ใช้ default.docx) — ชุดทดสอบหลังติดตั้ง MSIX ยืนยันว่ายังส่งออก Word ได้
+    for f in sorted(stage.rglob("[[]Content_Types[]].xml")):
+        d = f.parent if f.parent.name == "default-docx-template" else f
+        print("removed from MSIX (reserved name):", ascii(str(d.relative_to(stage))))
+        shutil.rmtree(d) if d.is_dir() else d.unlink()
     make_assets(a["icon"], stage / "Assets")
     (stage / "AppxManifest.xml").write_text(manifest(a, ver), encoding="utf-8")
     makepri, makeappx = sdk_tool("makepri.exe"), sdk_tool("makeappx.exe")
