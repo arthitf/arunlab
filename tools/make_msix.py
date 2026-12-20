@@ -133,7 +133,7 @@ def main(key: str, manifest_only: bool = False) -> int:
     # MakeAppx รับชื่อไฟล์ที่มีช่องว่างไม่ได้ (0x8007007b) — ไฟล์แบบนี้มีแค่ข้อมูลตัวอย่างของ setuptools ที่โปรแกรมไม่ใช้
     # (ชุดทดสอบหลังติดตั้ง MSIX ยืนยันว่าโปรแกรมยังทำงานได้)
     for f in sorted(stage.rglob("* *"), reverse=True):
-        print("ตัดออกจาก MSIX (ชื่อมีช่องว่าง):", f.relative_to(stage))
+        print("removed from MSIX (space in name):", ascii(str(f.relative_to(stage))))
         if f.is_dir():
             shutil.rmtree(f)
         else:
@@ -148,7 +148,7 @@ def main(key: str, manifest_only: bool = False) -> int:
     out = dist / f"{a['exe']}_{ver}_x64.msix"
     subprocess.run([makeappx, "pack", "/d", str(stage), "/p", str(out), "/o"], check=True)
     shutil.rmtree(stage, ignore_errors=True)
-    print(f"MSIX: {out} ({out.stat().st_size / 1e6:.1f} MB)")
+    print(f"MSIX: {ascii(str(out))} ({out.stat().st_size / 1e6:.1f} MB)")
     return 0
 
 
