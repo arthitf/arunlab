@@ -115,6 +115,41 @@ def _body(check, out):
         decp = os.path.join(d, "ถอดรหัส.xlsx")
         check(E.decrypt_file(encp, decp, "selftest-pw") >= 3
               and E.load_table(decp, "ผลลัพธ์")["PID"].to_list()[0] == "1-1111-11111-11-1", "ถอดรหัสไฟล์ด้วยรหัสผ่าน")
+        # ---- ฟีเจอร์ 1.3.0
+        def tid(f12):   # เลขเฉพาะสมมติที่หลักตรวจสอบถูก
+            return f12 + str((11 - sum(int(x) * (13 - i) for i, x in enumerate(f12)) % 11) % 10)
+        good = tid("110170020345")
+        badck = good[:-1] + str((int(good[-1]) + 1) % 10)
+        qa = pl.DataFrame({"PID": [good, badck, tid("110170020346"), tid("110170020347"), "12345"],
+                           "D": ["05/01/2569", "ไม่ทราบ", "06/01/2569", "06/01/2569", "07/01/2569"]})
+        t3 = tid("110170020346")
+        qb = pl.DataFrame({"CID": [good, t3[:5] + str((int(t3[5]) + 1) % 10) + t3[6:]], "D": ["2026-01-05", "2026-01-06"]})
+        qr = E.merge(qa, qb, E.MergeSettings([E.KeyPair("PID", "CID", "digits")], "left", quality=True, suggest=True,
+                                             group_by="D"))
+        check(qr.quality is not None and {"เลขตรวจสอบ (หลักที่ 13) ไม่ถูกต้อง อาจพิมพ์ผิด", "ความยาวไม่ใช่ 13 หลัก"}
+              <= set(qr.quality["ปัญหา"].to_list()), "ตรวจคุณภาพข้อมูล (เลขตรวจสอบ/ความยาว)")
+        check(qr.suggestions is not None and qr.suggestions.height >= 1, "แนะนำคู่ที่อาจเป็นคู่เดียวกัน")
+        check(qr.groups is not None and qr.groups.height >= 2, "สรุปตามกลุ่ม (รายเดือน)")
+        vr = E.merge(pl.DataFrame({"K": ["1", "2"], "V": ["a", "b"]}), pl.DataFrame({"K": ["2", "3"], "V": ["c", "d"]}),
+                     E.MergeSettings([E.KeyPair("K", "K")], "versions"))
+        check((vr.stats["added"], vr.stats["removed"], vr.stats["changed"]) == (1, 1, 1), "เทียบไฟล์สองรุ่น")
+        vout = os.path.join(d, "เทียบรุ่น.xlsx")
+        E.write_excel(vr, vout, E.summary_rows(vr, E.MergeSettings([E.KeyPair("K", "K")], "versions"), "a", "b"))
+        check(E.list_sheets(vout)[:2] == ["ผลลัพธ์", "ค่าเปลี่ยน"], "บันทึกผลเทียบสองรุ่น")
+        lock_msg = "เปิดไฟล์ Excel ที่ตั้งรหัสผ่าน"
+        try:
+            from msoffcrypto.format.ooxml import OOXMLFile
+            locked = os.path.join(d, "มีรหัส.xlsx")
+            with open(out, "rb") as f, open(locked, "wb") as o:
+                OOXMLFile(f).encrypt("pw-1234", o)
+            ok_lock = E.needs_password(locked)
+            E.unlock(locked, "pw-1234")
+            ok_lock = ok_lock and E.load_table(locked, "ผลลัพธ์", 1).height == 3
+            E.forget_passwords()
+        except Exception as e:  # noqa: BLE001
+            ok_lock = False
+            lock_msg += f" ({type(e).__name__}: {e})"
+        check(ok_lock, lock_msg)
         outc = os.path.join(d, "ผล.csv")
         E.write_csv(r.result, outc)
         check(open(outc, "rb").read(3) == b"\xef\xbb\xbf", "CSV มี BOM (Excel เปิดภาษาไทยได้)")
@@ -175,7 +210,15 @@ def _body(check, out):
               and w.current_pairs()[0].col_a == "PID", "หน้าจอ: แม่แบบที่ต้องอ่านไฟล์ใหม่ก่อน")
         w.pb.open_paths([b, b])
         check(wait(lambda: w.pb.df is not None and w.pb.df.height == 6 and not w._is_busy()), "หน้าจอ: เปิดหลายไฟล์ต่อกัน")
-        for how in ("inner", "full", "anti_a", "anti_b", "left"):
+        w.set_how("versions")
+        w.chk_quality.setChecked(True)
+        w.chk_group.setChecked(True)
+        w.cmb_group.setCurrentIndex(w.cmb_group.findData("HCODE"))
+        app.processEvents()
+        check(not w.g3.isEnabled() and w.current_settings().group_by == "HCODE", "หน้าจอ: ตัวเลือกเสริม + เทียบสองรุ่น")
+        w.chk_quality.setChecked(False)
+        w.chk_group.setChecked(False)
+        for how in ("inner", "full", "anti_a", "anti_b", "versions", "left"):
             w.set_how(how)
             app.processEvents()
         check(w.current_how() == "left" and w._result is None, "หน้าจอ: เปลี่ยนวิธีรวมแล้วต้องตรวจใหม่")
@@ -186,7 +229,7 @@ def _body(check, out):
         from .widgets import HelpDialog
         hd = HelpDialog(w)
         from PySide6.QtWidgets import QTextBrowser
-        check("วิธีรวม 5 แบบ" in hd.findChild(QTextBrowser).toPlainText(),
+        check("วิธีรวม 6 แบบ" in hd.findChild(QTextBrowser).toPlainText(),
               "หน้าจอ: คู่มือพร้อมภาพเปิดได้")
         hd.close()
         w.close()

@@ -50,7 +50,8 @@ args = [sys.executable, "-m", "PyInstaller", "--noconfirm", "--clean", "--window
         "--name", NAME, "--add-data", f"assets{SEP}assets", "--add-data", f"README_TH.txt{SEP}.",
         "--collect-submodules", "_polars_runtime_32", "--collect-binaries", "_polars_runtime_32",
         "--hidden-import", "fastexcel", "--collect-submodules", "rapidfuzz",
-        "--hidden-import", "cryptography.hazmat.primitives.ciphers.aead"]
+        "--hidden-import", "cryptography.hazmat.primitives.ciphers.aead",
+        "--collect-submodules", "msoffcrypto", "--hidden-import", "olefile"]
 for m in excludes:
     args += ["--exclude-module", m]
 if icon:

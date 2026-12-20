@@ -17,6 +17,7 @@ JOIN_SHORT = {
     "full": "รวมทั้งหมด",
     "anti_a": "A ที่ไม่มีใน B",
     "anti_b": "B ที่ไม่มีใน A",
+    "versions": "เทียบไฟล์สองรุ่น",
 }
 JOIN_EXPLAIN = {
     "left": "ทุกแถวของ A อยู่ครบ แล้วเติมคอลัมน์จาก B ให้แถวที่หาเจอ แถวที่หาไม่เจอจะว่างและระบายสีแดง "
@@ -25,6 +26,8 @@ JOIN_EXPLAIN = {
     "full": "เอาทุกแถวจากทั้งสองไฟล์มารวมกัน แถวที่มีคู่จะอยู่บรรทัดเดียวกัน แถวที่มีแค่ใน B ต่อท้ายและระบายสีเหลือง",
     "anti_a": "หาแถวใน A ที่ไม่มีใน B เช่น รายการเคลมที่ไม่พบในทะเบียน — ผลลัพธ์มีเฉพาะคอลัมน์ของ A",
     "anti_b": "หาแถวใน B ที่ไม่มีใน A เช่น รายชื่อในทะเบียนที่ไม่มีการเคลม — ผลลัพธ์มีเฉพาะคอลัมน์ของ B",
+    "versions": "A = ไฟล์รุ่นเก่า, B = ไฟล์รุ่นใหม่ (เช่น ทะเบียนเดือนที่แล้วกับเดือนนี้) บอกว่าแถวไหนเพิ่มใหม่ "
+                "หายไป หรือค่าเปลี่ยน — ช่องที่เปลี่ยนระบายสีส้ม พร้อมค่าเดิม → ค่าใหม่",
 }
 KEY_EXPLAIN = {
     "digits": "เก็บไว้เฉพาะตัวเลข: ตัดขีด ช่องว่าง แปลงเลขไทย แก้ .0 และ E+ ที่ Excel ใส่มา",
@@ -53,8 +56,17 @@ _EX_A = [("1", "สมชาย"), ("2", "สมหญิง"), ("3", "สมศ
 _EX_B = [("2", "UCS"), ("3", "OFC"), ("4", "SSS")]
 
 
+_EX_OLD = [("1", "100"), ("2", "200"), ("3", "300")]
+_EX_NEW = [("2", "250"), ("3", "300"), ("4", "400")]
+
+
 def _example_rows(how: str):
     """คืน (หัวตาราง, แถว [(ค่า..., สถานะ)], แถว A ที่ใช้, แถว B ที่ใช้)"""
+    if how == "versions":
+        old, new = dict(_EX_OLD), dict(_EX_NEW)
+        rows = [("1", "100", "หายไป", "หายไป"), ("2", "250", "เปลี่ยน", "ค่าเปลี่ยน"),
+                ("3", "300", "เดิม", ""), ("4", "400", "ใหม่", "เพิ่มใหม่")]
+        return ["key", "ยอด", "สถานะ"], rows, set(old), set(new)
     bmap = dict(_EX_B)
     amap = dict(_EX_A)
     if how == "anti_a":
@@ -84,12 +96,17 @@ def draw_venn(p: QPainter, r: QRectF, how: str, small: bool = False):
     pa, pb = QPainterPath(), QPainterPath()
     pa.addEllipse(ra)
     pb.addEllipse(rb)
-    region = {"left": pa, "inner": pa.intersected(pb), "full": pa.united(pb),
-              "anti_a": pa.subtracted(pb), "anti_b": pb.subtracted(pa)}[how]
     p.setRenderHint(QPainter.Antialiasing)
-    fill = QColor(c["ACCENT"])
-    fill.setAlpha(200)
-    p.fillPath(region, fill)
+    if how == "versions":      # หายไป / ค่าเปลี่ยน / เพิ่มใหม่
+        for path, col in ((pa.subtracted(pb), "#F28B82"), (pa.intersected(pb), "#FFB74D"),
+                          (pb.subtracted(pa), "#FFD54F")):
+            p.fillPath(path, QColor(col))
+    else:
+        region = {"left": pa, "inner": pa.intersected(pb), "full": pa.united(pb),
+                  "anti_a": pa.subtracted(pb), "anti_b": pb.subtracted(pa)}[how]
+        fill = QColor(c["ACCENT"])
+        fill.setAlpha(200)
+        p.fillPath(region, fill)
     pen = QPen(QColor(c["MUTED"]), 1.4)
     p.setPen(pen)
     p.setBrush(Qt.NoBrush)
@@ -101,7 +118,7 @@ def draw_venn(p: QPainter, r: QRectF, how: str, small: bool = False):
     p.setFont(f)
     for rr, lab, dx in ((ra, "A", -d * 0.18), (rb, "B", d * 0.18)):
         inside = {"left": lab == "A", "full": True, "anti_a": lab == "A", "anti_b": lab == "B"}.get(how, False)
-        p.setPen(QColor(c["ON_ACCENT"] if inside else c["TEXT"]))
+        p.setPen(QColor("#14212B" if how == "versions" else c["ON_ACCENT"] if inside else c["TEXT"]))
         p.drawText(QRectF(rr.x() + dx, rr.y(), rr.width(), rr.height()), Qt.AlignCenter, lab)
 
 
@@ -140,13 +157,14 @@ def draw_example(p: QPainter, r: QRectF, how: str):
             y = y0 + rh * (ri + 2)
             st = row[-1] if status else None
             vals = row[:-1] if status else row
-            bg = {E.ST_NOT_IN_B: c["MISS"], E.ST_NOT_IN_A: c["NEW"]}.get(st, c["CARD2"])
+            bg = {E.ST_NOT_IN_B: c["MISS"], E.ST_NOT_IN_A: c["NEW"], "หายไป": c["MISS"], "เพิ่มใหม่": c["NEW"],
+                  "ค่าเปลี่ยน": "#FFE0B2"}.get(st, c["CARD2"])
             faded = used is not None and vals[0] not in used
             p.setOpacity(0.35 if faded else 1.0)
             p.setPen(QPen(QColor(c["BORDER"]), 1))
             p.setBrush(QColor(bg))
             p.drawRect(QRectF(x, y, w, rh))
-            p.setPen(QColor(c["TEXT"]))
+            p.setPen(QColor("#14212B" if st == "ค่าเปลี่ยน" else c["TEXT"]))
             for i, v in enumerate(vals):
                 p.drawText(QRectF(x + i * cw + 2, y, cw - 4, rh), Qt.AlignCenter, v if v else "—")
             p.setOpacity(1.0)
@@ -154,7 +172,9 @@ def draw_example(p: QPainter, r: QRectF, how: str):
             p.setPen(QColor(c["MUTED"]))
             p.drawText(QRectF(x, y0 + rh * 2, w, rh), Qt.AlignCenter, "(ไม่มีแถว)")
 
-    table(x0, wa, "A", c["A"], ["key", "ชื่อ"], _EX_A, used_a)
+    ver = how == "versions"
+    table(x0, wa, "A รุ่นเก่า" if ver else "A", c["A"], ["key", "ยอด" if ver else "ชื่อ"], _EX_OLD if ver else _EX_A,
+          used_a)
     p.setPen(QColor(c["MUTED"]))
     fb = QFont(f)
     fb.setPointSizeF(13)
@@ -163,7 +183,8 @@ def draw_example(p: QPainter, r: QRectF, how: str):
     mid_y = y0 + rh * 3
     p.drawText(QRectF(x0 + wa, mid_y - rh, gap, rh * 2), Qt.AlignCenter, "+")
     p.setFont(f)
-    table(x0 + wa + gap, wb, "B", c["B"], ["key", "สิทธิ"], _EX_B, used_b)
+    table(x0 + wa + gap, wb, "B รุ่นใหม่" if ver else "B", c["B"], ["key", "ยอด" if ver else "สิทธิ"],
+          _EX_NEW if ver else _EX_B, used_b)
     p.setFont(fb)
     p.setPen(QColor(c["ACCENT"]))
     p.drawText(QRectF(x0 + wa + gap + wb, mid_y - rh, gap, rh * 2), Qt.AlignCenter, "→")
@@ -274,7 +295,7 @@ class HelpDialog(QDialog):
                  "<li><b>เลือกวิธีรวม</b> และคอลัมน์ที่จะดึงจาก B</li>"
                  "<li>กด <b>ตรวจสอบการจับคู่</b> ดูจำนวนที่จับคู่ได้ key ซ้ำ และตัวอย่างการปรับ key</li>"
                  "<li>กด <b>บันทึกเป็น Excel</b></li></ol>",
-                 f"<h2 style='color:{c['ACCENT']}'>วิธีรวม 5 แบบ</h2>",
+                 f"<h2 style='color:{c['ACCENT']}'>วิธีรวม 6 แบบ</h2>",
                  "<p>ตัวอย่าง: A มี key 1, 2, 3 และ B มี key 2, 3, 4</p><table cellpadding='6'>"]
         for how in E.JOIN_TYPES:
             doc.addResource(QTextDocument.ImageResource, QUrl(f"img://venn/{how}"),
@@ -285,6 +306,14 @@ class HelpDialog(QDialog):
                          f"<td valign='top'><b>{JOIN_SHORT[how]}</b><br>{html.escape(JOIN_EXPLAIN[how])}<br>"
                          f"<img src='img://ex/{how}' width='470' height='124'></td></tr>")
         parts.append("</table>")
+        parts.append(f"<h2 style='color:{c['ACCENT']}'>ตัวเลือกเสริม (ติ๊กเมื่อต้องการ)</h2><ul>"
+                     "<li><b>ตรวจคุณภาพข้อมูล</b> — หาค่าที่น่าจะผิดในคอลัมน์ key เช่น เลข 13 หลักที่หลักตรวจสอบไม่ถูก "
+                     "ความยาวไม่ครบ เลขแบบ E+ วันที่อ่านไม่ได้ (ชีต ปัญหาข้อมูล)</li>"
+                     "<li><b>แนะนำคู่ที่อาจเป็นคู่เดียวกัน</b> — แถวที่จับคู่ไม่ได้แต่ key ใกล้กันมาก เช่น เลขต่าง 1 หลัก "
+                     "เลขสลับที่ วันกับเดือนสลับ ชื่อสะกดต่าง (ชีต อาจเป็นคู่เดียวกัน) ต้องตรวจเอง ไม่รวมให้</li>"
+                     "<li><b>สรุปแยกตาม</b> — นับพบ/ไม่พบแยกตามคอลัมน์ของ A เช่น หน่วยบริการ "
+                     "หรือรายเดือนถ้าเป็นวันที่ (ชีต สรุปตามกลุ่ม)</li>"
+                     "<li><b>ไฟล์ Excel ที่ตั้งรหัสผ่าน</b> — โปรแกรมจะถามรหัสตอนเปิด ไม่บันทึกรหัส และไม่แก้ไฟล์ต้นฉบับ</li></ul>")
         parts.append(f"<h2 style='color:{c['ACCENT']}'>ชนิดของ key (ปรับค่าก่อนจับคู่ ข้อมูลต้นฉบับไม่ถูกแก้)</h2><table cellpadding='6'>")
         for k, name in E.KEY_TYPES.items():
             parts.append(f"<tr><td valign='top' width='170'><b>{name}</b></td><td valign='top'>"
