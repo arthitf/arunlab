@@ -130,6 +130,14 @@ def main(key: str, manifest_only: bool = False) -> int:
     if stage.exists():
         shutil.rmtree(stage)
     shutil.copytree(src, stage)
+    # MakeAppx รับชื่อไฟล์ที่มีช่องว่างไม่ได้ (0x8007007b) — ไฟล์แบบนี้มีแค่ข้อมูลตัวอย่างของ setuptools ที่โปรแกรมไม่ใช้
+    # (ชุดทดสอบหลังติดตั้ง MSIX ยืนยันว่าโปรแกรมยังทำงานได้)
+    for f in sorted(stage.rglob("* *"), reverse=True):
+        print("ตัดออกจาก MSIX (ชื่อมีช่องว่าง):", f.relative_to(stage))
+        if f.is_dir():
+            shutil.rmtree(f)
+        else:
+            f.unlink()
     make_assets(a["icon"], stage / "Assets")
     (stage / "AppxManifest.xml").write_text(manifest(a, ver), encoding="utf-8")
     makepri, makeappx = sdk_tool("makepri.exe"), sdk_tool("makeappx.exe")
