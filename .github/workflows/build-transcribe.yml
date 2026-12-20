@@ -45,6 +45,7 @@ jobs:
       - name: Self-test (packaged exe)
         shell: pwsh
         run: |
+          $env:ARUNLAB_ASR_NULL_AUDIO = "1"
           $env:ARUNLAB_ASR_SELFTEST = "$PWD\st"
           Start-Process -Wait -FilePath "dist\ArunlabTranscribe\ArunlabTranscribe.exe"
           Get-Content st\selftest.txt
@@ -74,7 +75,7 @@ jobs:
       - name: Self-test (packaged app)
         run: |
           if [ -f speech.aiff ]; then export ARUNLAB_ASR_SPEECH="$PWD/speech.aiff" ARUNLAB_ASR_EXPECT="สวัสดี,ประชุม"; fi
-          ARUNLAB_ASR_SELFTEST="$PWD/st" dist/ArunlabTranscribe.app/Contents/MacOS/ArunlabTranscribe || true
+          ARUNLAB_ASR_NULL_AUDIO=1 ARUNLAB_ASR_SELFTEST="$PWD/st" dist/ArunlabTranscribe.app/Contents/MacOS/ArunlabTranscribe || true
           cat st/selftest.txt
           grep -q '^PASS' st/selftest.txt
 
@@ -100,7 +101,7 @@ jobs:
       - name: Self-test (packaged app)
         run: |
           espeak-ng -v th -s 140 -w speech.wav "สวัสดีครับ วันนี้อากาศดีมาก" && export ARUNLAB_ASR_SPEECH="$PWD/speech.wav" || true
-          ARUNLAB_ASR_SELFTEST="$PWD/st" dist/ArunlabTranscribe/ArunlabTranscribe || true
+          ARUNLAB_ASR_NULL_AUDIO=1 ARUNLAB_ASR_SELFTEST="$PWD/st" dist/ArunlabTranscribe/ArunlabTranscribe || true
           cat st/selftest.txt
           grep -q '^PASS' st/selftest.txt
       - name: Smoke test (open the app for 20s)

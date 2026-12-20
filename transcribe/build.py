@@ -34,6 +34,8 @@ args = [sys.executable, "-m", "PyInstaller", "--noconfirm", "--clean", "--window
         "--name", NAME,
         "--add-data", f"model{SEP}model", "--add-data", f"assets{SEP}assets", "--add-data", f"README_TH.txt{SEP}.",
         "--paths", "model", "--hidden-import", "edge_onnx", "--hidden-import", "asr_core",
+        "--hidden-import", "review", "--hidden-import", "textfix", "--hidden-import", "player",
+        "--collect-all", "miniaudio", "--hidden-import", "_miniaudio", "--hidden-import", "_cffi_backend",
         "--collect-data", "customtkinter", "--collect-all", "tkinterdnd2",
         "--collect-submodules", "av", "--hidden-import", "sentencepiece",
         "--exclude-module", "torch", "--exclude-module", "matplotlib", "--exclude-module", "scipy",

@@ -181,12 +181,37 @@ def split_pieces(x: np.ndarray, max_s: float = PIECE_MAX_S) -> list[tuple[int, i
 
 
 # ---------------------------------------------------------------- โมเดล
+LOW_P = 0.6          # โทเคนที่โมเดลมั่นใจต่ำกว่านี้ = จุดที่ควรตรวจ
+UNCLEAR_SHARE = 0.5  # ถ้าโทเคนมั่นใจต่ำเกินครึ่งของช่วง = ทั้งช่วงเสียงไม่ชัด
+
+
 @dataclass
 class Piece:
     start: float            # วินาที
     end: float
     text: str
     words: list[tuple[float, str, bool]] = field(default_factory=list)  # (เวลาเริ่ม, ข้อความ, มีช่องว่างนำหน้า)
+    conf: float = 1.0       # ความมั่นใจเฉลี่ยของโมเดล (0-1)
+    flags: list[str] = field(default_factory=list)  # ข้อความช่วงที่โมเดลไม่มั่นใจ เรียงตามตำแหน่งในประโยค
+    unclear: bool = False   # ทั้งช่วงเสียงไม่ชัด (ไม่เดาแทน แค่ทำเครื่องหมายให้ฟังทวน)
+    speaker: str = ""       # ชื่อผู้พูด (ผู้ใช้ตั้งเอง)
+    checked: bool = False   # ผู้ใช้ตรวจแล้ว
+    edited: bool = False    # ผู้ใช้แก้ข้อความแล้ว (เวลาของวลีย่อยใน words ใช้ไม่ได้แล้ว)
+
+    @property
+    def needs_check(self) -> bool:
+        return not self.checked and (self.unclear or bool(self.flags))
+
+    def flag_spans(self) -> list[tuple[int, int]]:
+        """ตำแหน่งตัวอักษร (เริ่ม, จบ) ของจุดที่ไม่มั่นใจในข้อความปัจจุบัน
+        ค้นตามลำดับ ถ้าผู้ใช้แก้คำนั้นไปแล้วจะหาไม่เจอ = แก้แล้ว ไม่ต้องเน้นอีก"""
+        out, pos = [], 0
+        for f in self.flags:
+            k = self.text.find(f, pos) if f else -1
+            if k >= 0:
+                out.append((k, k + len(f)))
+                pos = k + len(f)
+        return out
 
 
 class Transcriber:
@@ -203,8 +228,9 @@ class Transcriber:
         self.m = EdgeASR(mdir, head="tdt", threads=threads)
         self.threads = threads
 
-    def _decode(self, audio: np.ndarray) -> tuple[list[int], list[int]]:
-        """ถอดรหัสแบบ greedy เหมือน EdgeASR.transcribe ทุกขั้นตอน แต่จดเฟรมของแต่ละโทเคนไว้ด้วย"""
+    def _decode(self, audio: np.ndarray) -> tuple[list[int], list[int], list[float]]:
+        """ถอดรหัสแบบ greedy เหมือน EdgeASR.transcribe ทุกขั้นตอน แต่จดเฟรมและความมั่นใจของแต่ละโทเคนไว้ด้วย
+        ความมั่นใจ = ความน่าจะเป็น (softmax) ของโทเคนที่เลือก เทียบกับโทเคนอื่นที่ไม่ใช่ช่องว่าง (blank)"""
         m = self.m
         feats = m.fe(audio)
         length = np.array([feats.shape[2]], dtype=np.int64)
@@ -216,7 +242,7 @@ class Transcriber:
         c = np.zeros_like(h)
         tok = np.array([[m.blank]], dtype=np.int32)
         one = np.array([1], dtype=np.int32)
-        out, frames, t = [], [], 0
+        out, frames, probs, t = [], [], [], 0
         while t < T:
             f = enc[:, :, t:t + 1]
             added = 0
@@ -227,6 +253,10 @@ class Transcriber:
                 k = int(v[:-nd].argmax())
                 skip = m.durations[int(v[-nd:].argmax())]
                 if k != m.blank:
+                    z = v[:-nd].astype(np.float64)
+                    e = np.exp(z - z[k])
+                    e[m.blank] = 0.0
+                    probs.append(float(1.0 / e.sum()))
                     out.append(k)
                     frames.append(t)
                     h, c = h2, c2
@@ -240,12 +270,12 @@ class Transcriber:
                     break
             if added == m.max_symbols:
                 t += 1
-        return out, frames
+        return out, frames, probs
 
     def piece(self, audio: np.ndarray, offset_s: float) -> Piece:
         with self._lock:
-            ids, frames = self._decode(audio)
-        return build_piece(self.m.sp, ids, frames, offset_s, offset_s + len(audio) / SR)
+            ids, frames, probs = self._decode(audio)
+        return build_piece(self.m.sp, ids, frames, offset_s, offset_s + len(audio) / SR, probs)
 
 
 PAUSE_S = 0.4        # ช่วงห่างระหว่างโทเคนที่ถือว่าเป็นการเว้นจังหวะพูด -> ใส่ช่องว่าง
@@ -253,7 +283,7 @@ CHUNK_MAX_S = 3.5    # วลียาวกว่านี้ถูกแบ่
 CHUNK_MAX_CH = 30
 
 
-def build_piece(sp, ids, frames, start: float, end: float) -> Piece:
+def build_piece(sp, ids, frames, start: float, end: float, probs=None) -> Piece:
     """โมเดลไม่ใส่ช่องว่าง/วรรคตอน: แบ่งวลีจากจังหวะหยุดพูด (เวลาของโทเคน) แล้วเว้นวรรคระหว่างวลี
     words = วลีย่อยไม่เกิน ~3.5 วินาที พร้อมเวลาเริ่ม (ใช้แบ่งบรรทัดซับไตเติล)"""
     if not ids:
@@ -279,7 +309,25 @@ def build_piece(sp, ids, frames, start: float, end: float) -> Piece:
             sub.append(k)
         words.append((times[sub[0]], sp.decode([ids[j] for j in sub]).strip(), first))
     text = " ".join(t for t in texts if t)
-    return Piece(start, end, text, [w for w in words if w[1]])
+    pc = Piece(start, end, text, [w for w in words if w[1]])
+    if probs and len(probs) == len(ids):
+        pc.conf = float(np.mean(probs))
+        low = [p < LOW_P for p in probs]
+        pc.unclear = len(ids) >= 3 and (sum(low) / len(ids) > UNCLEAR_SHARE)
+        flags = []
+        for ph in phrases:                     # ไม่ข้ามรอยต่อวลี (ตรงนั้นมีช่องว่างคั่น)
+            run: list[int] = []
+            for k in ph + [None]:
+                if k is not None and low[k]:
+                    run.append(k)
+                    continue
+                if run:
+                    f = sp.decode([ids[j] for j in run]).strip()
+                    if f:
+                        flags.append(f)
+                    run = []
+        pc.flags = flags
+    return pc
 
 
 @dataclass
@@ -292,6 +340,33 @@ class Result:
     @property
     def text(self) -> str:
         return "\n".join(p.text for p in self.pieces if p.text)
+
+    @property
+    def speakers(self) -> list[str]:
+        seen = []
+        for p in self.pieces:
+            if p.speaker and p.speaker not in seen:
+                seen.append(p.speaker)
+        return seen
+
+    def review_order(self) -> list[int]:
+        """ลำดับช่วงที่ควรตรวจ: เสียงไม่ชัดทั้งช่วงก่อน แล้วช่วงที่มีตัวเลข/จำนวนเงิน/วันที่ แล้วตามความมั่นใจต่ำสุด"""
+        idx = [i for i, p in enumerate(self.pieces) if p.needs_check]
+        return sorted(idx, key=lambda i: (not self.pieces[i].unclear, not has_number(self.pieces[i].text),
+                                          self.pieces[i].conf, i))
+
+    @property
+    def n_check(self) -> int:
+        return sum(1 for p in self.pieces if p.needs_check)
+
+
+_NUM_WORD = re.compile(r"[0-9๐-๙]|หนึ่ง|สอง|สาม|สี่|ห้า|หก|เจ็ด|แปด|เก้า|สิบ|ยี่สิบ|ร้อย|พัน|หมื่น|แสน|ล้าน|"
+                       r"บาท|เปอร์เซ็นต์|ร้อยละ|มกรา|กุมภา|มีนา|เมษา|พฤษภา|มิถุนา|กรกฎา|สิงหา|กันยา|ตุลา|พฤศจิกา|ธันวา")
+
+
+def has_number(text: str) -> bool:
+    """มีตัวเลข จำนวนเงิน หรือวันที่ (ส่วนที่ผิดแล้วเสียหายมาก ควรตรวจก่อน)"""
+    return bool(_NUM_WORD.search(text or ""))
 
 
 def transcribe_file(tr: Transcriber, path: Path, progress=None, stop=lambda: False, status=None) -> Result:
@@ -345,11 +420,46 @@ def timed_text(res: Result) -> str:
     return "\n".join(f"{fmt_clock(a)}\t{t}" for a, _b, t in cues(res))
 
 
-def cues(res: Result, max_s: float = 6.0, max_chars: int = 42) -> list[tuple[float, float, str]]:
-    """แบ่งเป็นบรรทัดซับไตเติล: ไม่เกิน max_s วินาที / max_chars ตัวอักษร ตัดที่รอยต่อวลี"""
+_TH_MARK = set("\u0e31\u0e33\u0e34\u0e35\u0e36\u0e37\u0e38\u0e39\u0e3a\u0e47\u0e48\u0e49\u0e4a\u0e4b\u0e4c\u0e4d\u0e4e"
+               "\u0e45")  # สระบน/ล่าง วรรณยุกต์ (ต้องอยู่กับพยัญชนะหน้า)
+_TH_LEAD = set("เแโใไ")   # สระหน้า (ต้องอยู่กับพยัญชนะหลัง)
+
+
+def _safe_cut(w: str, n: int) -> int:
+    """ตำแหน่งตัดคำยาวที่ไม่ผ่ากลางพยางค์ไทย (ไม่ตัดก่อนสระบน/ล่าง/วรรณยุกต์ ไม่ตัดหลังสระหน้า)"""
+    for k in range(min(n, len(w) - 1), max(1, n // 2), -1):
+        if w[k] not in _TH_MARK and w[k - 1] not in _TH_LEAD and w[k] != "ะ":
+            return k
+    return n
+
+
+def _edited_words(p: Piece, max_chars: int = 30) -> list[tuple[float, str, bool]]:
+    """ข้อความที่ผู้ใช้แก้แล้ว: แบ่งที่ช่องว่าง (ยาวไม่เกิน max_chars) แล้วกระจายเวลาตามความยาวตัวอักษร"""
+    parts = []
+    for w in p.text.split():
+        while len(w) > max_chars:
+            k = _safe_cut(w, max_chars)
+            parts.append(w[:k])
+            w = w[k:]
+        parts.append(w)
+    total = sum(len(w) for w in parts) or 1
+    out, t, dur = [], p.start, max(0.1, p.end - p.start)
+    for w in parts:
+        out.append((t, w, True))
+        t += dur * len(w) / total
+    return out
+
+
+def cues(res: Result, max_s: float = 6.0, max_chars: int = 42,
+         speakers: bool = True) -> list[tuple[float, float, str]]:
+    """แบ่งเป็นบรรทัดซับไตเติล: ไม่เกิน max_s วินาที / max_chars ตัวอักษร ตัดที่รอยต่อวลี
+    บรรทัดแรกของแต่ละช่วงขึ้นต้นด้วยชื่อผู้พูด (ถ้าตั้งไว้)"""
     out = []
     for p in res.pieces:
-        words = p.words or [(p.start, p.text, False)]
+        if not p.text.strip():
+            continue
+        n0 = len(out)
+        words = (_edited_words(p) if p.edited else p.words) or [(p.start, p.text, False)]
         ends = [words[k + 1][0] for k in range(len(words) - 1)] + [p.end]
         cur, t0 = [], None
         for w, e in zip(words, ends):
@@ -361,6 +471,8 @@ def cues(res: Result, max_s: float = 6.0, max_chars: int = 42) -> list[tuple[flo
             cur.append(w)
         if cur:
             out.append([t0, p.end, _join_words(cur)])
+        if speakers and p.speaker and len(out) > n0:
+            out[n0][2] = f"{p.speaker}: {out[n0][2]}"
     fixed = []
     for i, (a, b, s) in enumerate(out):
         b = max(b, a + 0.5)
@@ -379,10 +491,31 @@ def _join_words(parts) -> str:
     return out
 
 
-def write_txt(res: Result, out: Path, stamps: bool = True):
+MARK_L, MARK_R = "⟦", "⟧"
+
+
+def marked_text(p: Piece, mark: bool = True) -> str:
+    """ข้อความของช่วง ใส่ ⟦ ⟧ รอบจุดที่ยังไม่ได้ตรวจ (ไฟล์ข้อความไม่มีสี)"""
+    if not (mark and p.needs_check):
+        return p.text
+    if p.unclear:
+        return f"{MARK_L}{p.text}{MARK_R} (เสียงไม่ชัด)"
+    out, last = [], 0
+    for a, b in p.flag_spans():
+        out += [p.text[last:a], MARK_L, p.text[a:b], MARK_R]
+        last = b
+    return "".join(out) + p.text[last:]
+
+
+def write_txt(res: Result, out: Path, stamps: bool = True, mark: bool = True):
     lines = []
+    if mark and res.n_check:
+        lines += [f"ข้อความใน {MARK_L} {MARK_R} = ช่วงที่โปรแกรมไม่แน่ใจและยังไม่ได้ตรวจ ควรฟังทวนก่อนใช้", ""]
     for p in res.pieces:
-        lines.append(f"[{fmt_ts(p.start)}] {p.text}" if stamps else p.text)
+        if not p.text.strip():
+            continue
+        body = (f"{p.speaker}: " if p.speaker else "") + marked_text(p, mark)
+        lines.append(f"[{fmt_ts(p.start)}] {body}" if stamps else body)
     out.write_text("\n".join(lines) + "\n", encoding="utf-8-sig")
 
 
@@ -403,7 +536,7 @@ def write_vtt(res: Result, out: Path):
 _XML_BAD = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f￾￿]")
 
 
-def write_docx(res: Result, out: Path, stamps: bool = True):
+def write_docx(res: Result, out: Path, stamps: bool = True, mark: bool = True):
     from docx import Document
     from docx.enum.text import WD_ALIGN_PARAGRAPH
     from docx.oxml.ns import qn
@@ -415,7 +548,7 @@ def write_docx(res: Result, out: Path, stamps: bool = True):
     sec.left_margin, sec.right_margin = Cm(3), Cm(2)
     sec.top_margin, sec.bottom_margin = Cm(2.5), Cm(2)
 
-    def font(run, size=16, bold=False, color=None):
+    def font(run, size=16, bold=False, color=None, highlight=False):
         run.font.name = "TH Sarabun New"
         run.font.size = Pt(size)
         run.bold = bold
@@ -443,6 +576,9 @@ def write_docx(res: Result, out: Path, stamps: bool = True):
         lang.set(qn("w:bidi"), "th-TH")
         if color:
             run.font.color.rgb = RGBColor.from_string(color)
+        if highlight:
+            from docx.enum.text import WD_COLOR_INDEX
+            run.font.highlight_color = WD_COLOR_INDEX.YELLOW
 
     t = doc.add_paragraph()
     t.alignment = WD_ALIGN_PARAGRAPH.CENTER
@@ -452,22 +588,45 @@ def write_docx(res: Result, out: Path, stamps: bool = True):
     font(info.add_run(f"ความยาว: {fmt_ts(res.duration)}   ถอดเมื่อ: "
                       f"{_dt.datetime.now().strftime('%d/%m/')}{_dt.datetime.now().year + 543} "
                       f"{_dt.datetime.now().strftime('%H:%M')} น."), 14, color="555555")
+    if mark and res.n_check:
+        legend = doc.add_paragraph()
+        font(legend.add_run("ข้อความที่เน้นสีเหลือง"), 14, highlight=True)
+        font(legend.add_run(f" = ช่วงที่โปรแกรมไม่แน่ใจและยังไม่ได้ตรวจ ({res.n_check} ช่วง) ควรฟังทวนก่อนใช้"),
+             14, color="555555")
     for p in res.pieces:
+        if not p.text.strip():
+            continue
         para = doc.add_paragraph()
         para.paragraph_format.space_after = Pt(4)
         if stamps:
             font(para.add_run(f"[{fmt_ts(p.start)}]  "), 14, color="1F6FB2")
-        font(para.add_run(_XML_BAD.sub("", p.text)), 16)
+        if p.speaker:
+            font(para.add_run(_XML_BAD.sub("", p.speaker) + ": "), 16, bold=True)
+        text = _XML_BAD.sub("", p.text)
+        if mark and p.needs_check and p.unclear:
+            font(para.add_run(text), 16, highlight=True)
+            font(para.add_run(" (เสียงไม่ชัด)"), 14, color="B45309")
+        elif mark and p.needs_check:
+            last = 0
+            for a, b in p.flag_spans():
+                if a > last:
+                    font(para.add_run(text[last:a]), 16)
+                font(para.add_run(text[a:b]), 16, highlight=True)
+                last = b
+            if last < len(text):
+                font(para.add_run(text[last:]), 16)
+        else:
+            font(para.add_run(text), 16)
     note = doc.add_paragraph()
     note.paragraph_format.space_before = Pt(12)
     font(note.add_run("ถอดเสียงอัตโนมัติด้วย OpenThai2.1 ASR Edge (iApp Technology) — ควรตรวจทานก่อนนำไปใช้"),
          12, color="888888")
     now = _dt.datetime.now(_dt.timezone.utc).replace(microsecond=0, tzinfo=None)
-    cp = doc.core_properties
+    cp = doc.core_properties   # ไม่ใส่ข้อมูลแฝงในไฟล์ (ชื่อผู้สร้าง หัวเรื่อง คำอธิบาย ฯลฯ)
     cp.created = now
     cp.modified = now
-    cp.author = cp.last_modified_by = "Arunlab Transcribe"
-    cp.title = _XML_BAD.sub("", res.path.stem)[:250]
+    cp.author = cp.last_modified_by = ""
+    cp.title = cp.subject = cp.keywords = cp.comments = cp.category = ""
     cp.revision = 1
     doc.save(out)
 
@@ -477,7 +636,7 @@ WRITERS = {"docx": ("Word", ".docx"), "txt": ("ข้อความ", ".txt"), 
 
 
 def save_outputs(res: Result, dest: Path, formats: set[str], stamps: bool = True,
-                 stem: str | None = None) -> list[Path]:
+                 stem: str | None = None, mark: bool = True) -> list[Path]:
     dest.mkdir(parents=True, exist_ok=True)
     stem = stem or res.path.stem
     made = []
@@ -488,9 +647,9 @@ def save_outputs(res: Result, dest: Path, formats: set[str], stamps: bool = True
         for k in range(2, 50):
             try:
                 if f == "docx":
-                    write_docx(res, out, stamps)
+                    write_docx(res, out, stamps, mark)
                 elif f == "txt":
-                    write_txt(res, out, stamps)
+                    write_txt(res, out, stamps, mark)
                 elif f == "srt":
                     write_srt(res, out)
                 else:
@@ -500,3 +659,99 @@ def save_outputs(res: Result, dest: Path, formats: set[str], stamps: bool = True
             except PermissionError:  # ไฟล์เปิดค้างอยู่ใน Word ฯลฯ
                 out = dest / f"{stem} ({k}){WRITERS[f][1]}"
     return made
+
+
+# ---------------------------------------------------------------- ไฟล์งานตรวจแก้ (เปิดกลับมาแก้ต่อได้)
+PROJECT_EXT = ".arunlab.json"
+
+
+def project_path(dest: Path, stem: str) -> Path:
+    return dest / f"{stem}{PROJECT_EXT}"
+
+
+def save_project(res: Result, out: Path):
+    import json
+    data = {"app": "Arunlab ถอดเสียง", "format": 1, "audio": str(res.path), "duration": res.duration,
+            "seconds": res.seconds,
+            "pieces": [{"start": p.start, "end": p.end, "text": p.text, "words": [list(w) for w in p.words],
+                        "conf": round(p.conf, 4), "flags": p.flags, "unclear": p.unclear, "speaker": p.speaker,
+                        "checked": p.checked, "edited": p.edited} for p in res.pieces]}
+    tmp = out.with_name(out.name + ".tmp")
+    tmp.write_text(json.dumps(data, ensure_ascii=False, indent=0), encoding="utf-8")
+    os.replace(tmp, out)   # เขียนไฟล์ชั่วคราวก่อน ไฟฟ้าดับกลางคันไฟล์เดิมไม่เสีย
+
+
+def load_project(path: Path) -> Result:
+    import json
+    data = json.loads(Path(path).read_text(encoding="utf-8"))
+    if data.get("format") != 1 or "pieces" not in data:
+        raise ValueError("ไม่ใช่ไฟล์งานของ Arunlab ถอดเสียง")
+    audio = Path(data.get("audio", ""))
+    if not audio.exists():   # ย้ายโฟลเดอร์ทั้งชุด: หาไฟล์เสียงชื่อเดิมในโฟลเดอร์แม่ของไฟล์งาน
+        for cand in (Path(path).parent.parent / audio.name, Path(path).parent / audio.name):
+            if cand.exists():
+                audio = cand
+                break
+    pieces = [Piece(d["start"], d["end"], d["text"], [tuple(w) for w in d.get("words", [])], d.get("conf", 1.0),
+                    list(d.get("flags", [])), d.get("unclear", False), d.get("speaker", ""),
+                    d.get("checked", False), d.get("edited", False)) for d in data["pieces"]]
+    return Result(audio, float(data.get("duration", 0)), pieces, float(data.get("seconds", 0)))
+
+
+def apply_text_fix(res: Result, fn, fixed_words=None) -> int:
+    """แก้ข้อความทุกช่วงด้วย fn(text) -> (ข้อความใหม่, จำนวน) ทั้งข้อความหลักและวลีย่อย (เวลาซับไตเติลยังตรง)
+    fixed_words = คำผิดที่ถูกแก้แล้ว: จุดที่ไม่แน่ใจที่เป็นคำนั้นไม่ต้องเน้นอีก"""
+    total = 0
+    for p in res.pieces:
+        new, n = fn(p.text)
+        if n:
+            total += n
+            p.text = new
+            if fixed_words:
+                p.flags = [f for f in p.flags if not any(w and (w in f or f in w) for w in fixed_words)]
+            if not p.edited:
+                p.words = [(t, fn(w)[0], sep) for t, w, sep in p.words]
+    return total
+
+
+def read_clip(path: str | Path, start: float, end: float, sr: int = 24000) -> np.ndarray:
+    """อ่านเสียงช่วง start-end (วินาที) สำหรับเล่นฟัง -> int16 mono (ไม่ถอดรหัสทั้งไฟล์)"""
+    import av
+    out, need = [], int(max(0.0, end - start) * sr)
+    got, pos = 0, None
+    with av.open(str(path)) as c:
+        st = next((x for x in c.streams if x.type == "audio"), None)
+        if st is None:
+            raise ValueError("ไฟล์นี้ไม่มีเสียง")
+        rs = av.AudioResampler(format="s16", layout="mono", rate=sr)
+        try:
+            c.seek(int(max(0.0, start - 0.5) * 1_000_000), any_frame=False)
+        except Exception:  # noqa: BLE001
+            pass
+        for packet in c.demux(st):
+            try:
+                frames = packet.decode()
+            except (av.error.FFmpegError, ValueError):
+                continue
+            for frame in frames:
+                if pos is None and frame.pts is not None:
+                    pos = float(frame.pts * frame.time_base)
+                for f in rs.resample(frame):
+                    a = f.to_ndarray().reshape(-1)
+                    if pos is None:
+                        pos = start
+                    if pos + len(a) / sr <= start:      # ยังไม่ถึงจุดเริ่ม (seek ไปก่อนหน้าเล็กน้อย)
+                        pos += len(a) / sr
+                        continue
+                    if pos < start:
+                        a = a[int((start - pos) * sr):]
+                        pos = start
+                    out.append(a)
+                    got += len(a)
+                    pos += len(a) / sr
+                if got >= need:
+                    break
+            if got >= need:
+                break
+    x = np.concatenate(out)[:need] if out else np.zeros(0, np.int16)
+    return x.astype(np.int16)

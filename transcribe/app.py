@@ -14,7 +14,7 @@ import traceback
 from pathlib import Path
 
 APP = "Arunlab ถอดเสียง"
-VERSION = "1.2.1"
+VERSION = "1.3.0"
 IS_WIN, IS_MAC = sys.platform == "win32", sys.platform == "darwin"
 
 # สี (โหมดสว่าง, โหมดมืด)
@@ -73,6 +73,7 @@ class Item:
         self.outputs: list[Path] = []
         self.error = ""
         self.row = None
+        self.project: Path | None = None   # ไฟล์งานตรวจแก้ (.arunlab.json)
 
 
 def main():
@@ -96,6 +97,7 @@ def main():
         base = (ctk.CTk,)
 
     import asr_core as core
+    import textfix
 
     ctk.set_appearance_mode("system")
     ctk.set_default_color_theme("green")
@@ -132,6 +134,7 @@ def main():
             self.tr = None
             self.tr_err = ""
             self.out_dir: Path | None = None
+            self.reviews = {}
             self._build()
             self.after(120, self._poll)
             threading.Thread(target=self._warm, daemon=True).start()
@@ -228,8 +231,15 @@ def main():
             self.v_stamp = ctk.BooleanVar(value=True)
             ctk.CTkSwitch(opt, text="ใส่เวลากำกับแต่ละช่วง [00:01:23]", variable=self.v_stamp, font=F["b"],
                           progress_color=ACCENT).grid(row=2, column=0, columnspan=4, sticky="w", padx=14, pady=(10, 2))
+            self.v_mark = ctk.BooleanVar(value=True)
+            ctk.CTkSwitch(opt, text="เน้นสีจุดที่ไม่แน่ใจในไฟล์ Word / ข้อความ", variable=self.v_mark, font=F["b"],
+                          progress_color=ACCENT).grid(row=3, column=0, columnspan=4, sticky="w", padx=14, pady=2)
+            self.v_num = ctk.BooleanVar(value=bool(textfix.load_settings().get("numbers", False)))
+            ctk.CTkSwitch(opt, text="เขียนตัวเลขเป็นเลข เช่น 1,250 บาท", variable=self.v_num, font=F["b"],
+                          progress_color=ACCENT, command=self._save_opts).grid(row=4, column=0, columnspan=4,
+                                                                               sticky="w", padx=14, pady=2)
             dest = ctk.CTkFrame(opt, fg_color="transparent")
-            dest.grid(row=3, column=0, columnspan=4, sticky="ew", padx=14, pady=(8, 12))
+            dest.grid(row=5, column=0, columnspan=4, sticky="ew", padx=14, pady=(8, 12))
             dest.grid_columnconfigure(1, weight=1)
             ctk.CTkLabel(dest, text="เก็บที่", font=F["b"], text_color=MUTED).grid(row=0, column=0, padx=(0, 8))
             self.lbl_dest = ctk.CTkLabel(dest, text="โฟลเดอร์ \"ถอดเสียง\" ข้างไฟล์ต้นฉบับ", font=F["s"],
@@ -277,12 +287,17 @@ def main():
             act.grid_columnconfigure(9, weight=1)
             pill = dict(height=32, corner_radius=16, font=F["s"], fg_color=CARD2, text_color=TEXT,
                         hover_color=BORDER, border_width=1, border_color=BORDER, state="disabled")
-            self.btn_copy = ctk.CTkButton(act, text="คัดลอก", width=80, command=self.copy, **pill)
-            self.btn_copy.grid(row=0, column=0, padx=(0, 6))
-            self.act_btns = [self.btn_copy]
+            self.btn_review = ctk.CTkButton(act, text="✎  ตรวจและแก้ไข", width=130, height=34, corner_radius=17,
+                                            font=F["bb"], fg_color=ACCENT, hover_color=ACCENT_HOVER,
+                                            text_color=("#FFFFFF", "#04211E"), state="disabled",
+                                            command=lambda: self.open_review(self.sel))
+            self.btn_review.grid(row=0, column=0, padx=(0, 8))
+            self.btn_copy = ctk.CTkButton(act, text="คัดลอก", width=70, command=self.copy, **pill)
+            self.btn_copy.grid(row=0, column=1, padx=(0, 6))
+            self.act_btns = [self.btn_copy, self.btn_review]
             for k, (ext, lab) in enumerate((("srt", ".srt"), ("vtt", ".vtt"), ("txt", ".txt"), ("docx", "Word"))):
-                b = ctk.CTkButton(act, text=lab, width=62, command=lambda e=ext: self.save_as(e), **pill)
-                b.grid(row=0, column=k + 1, padx=(0, 6))
+                b = ctk.CTkButton(act, text=lab, width=56, command=lambda e=ext: self.save_as(e), **pill)
+                b.grid(row=0, column=k + 2, padx=(0, 6))
                 self.act_btns.append(b)
             self.lbl_speed = ctk.CTkLabel(act, text="", font=F["s"], text_color=MUTED, anchor="e")
             self.lbl_speed.grid(row=0, column=9, sticky="e")
@@ -303,10 +318,44 @@ def main():
         def _set_mode(self, v):
             ctk.set_appearance_mode({"สว่าง": "light", "มืด": "dark"}.get(v, "system"))
             self.after(50, self._ts_color)
+            for w in list(self.reviews.values()):
+                try:
+                    w.after(60, lambda w=w: (w._style_tree(), w._tag_colors()))
+                except Exception:  # noqa: BLE001
+                    pass
+
+        def _save_opts(self):
+            d = textfix.load_settings()
+            d["numbers"] = bool(self.v_num.get())
+            textfix.save_settings(d)
+
+        # ============================================================ ตรวจและแก้ไข
+        def open_review(self, it):
+            if not (it and it.result and it.result.pieces) or self.running and it.state == "run":
+                return
+            w = self.reviews.get(id(it))
+            try:
+                if w is not None and w.winfo_exists():
+                    w.deiconify()
+                    w.lift()
+                    w.focus_force()
+                    return
+            except Exception:  # noqa: BLE001
+                pass
+            import review
+            self.reviews[id(it)] = review.ReviewWindow(self, it, self.F, on_change=self._review_changed,
+                                                       resave=True, stamps=self.v_stamp.get())
+
+        def _review_changed(self, it):
+            if it.row:
+                self._update_row(it)
+            if it is self.sel:
+                self._show(it)
 
         def _ts_color(self):
             dark = ctk.get_appearance_mode() == "Dark"
             self.txt.tag_config("ts", foreground="#5EEAD4" if dark else "#0E7C86")
+            self.txt.tag_config("low", background="#713F12" if dark else "#FDE68A")
             try:  # บรรทัดตามเวลา: เวลาอยู่คอลัมน์ซ้าย ข้อความยาวขึ้นบรรทัดใหม่แล้วยังตรงคอลัมน์
                 w = self.F["text"].measure("0:00:00") + 18
                 self.txt.tag_config("cue", lmargin1=0, lmargin2=w, tabs=(w,))
@@ -322,7 +371,9 @@ def main():
             if not IS_MAC:
                 pats += " " + " ".join(f"*.{e.upper()}" for e in core.ALL_EXT)
             ps = filedialog.askopenfilenames(title="เลือกไฟล์เสียงหรือวิดีโอ",
-                                             filetypes=[("เสียงและวิดีโอ", pats), ("ทุกไฟล์", "*.*")])
+                                             filetypes=[("เสียงและวิดีโอ", pats),
+                                                        ("งานที่ตรวจแก้ค้างไว้", f"*{core.PROJECT_EXT}"),
+                                                        ("ทุกไฟล์", "*.*")])
             self.add_paths([Path(p) for p in ps])
 
         def _on_drop(self, e):
@@ -341,6 +392,9 @@ def main():
         def add_paths(self, paths):
             have = {i.path for i in self.items}
             for p in paths:
+                if p.name.lower().endswith(core.PROJECT_EXT) and p.is_file():
+                    self._open_project(p)
+                    continue
                 if p in have or not p.is_file():
                     continue
                 it = Item(p)
@@ -350,6 +404,31 @@ def main():
             self._refresh_count()
             if self.items and self.sel is None:
                 self.select(self.items[0])
+
+        def _open_project(self, pj: Path):
+            """เปิดงานที่ตรวจแก้ค้างไว้ (.arunlab.json) กลับมาแก้ต่อ"""
+            from tkinter import messagebox
+            try:
+                res = core.load_project(pj)
+            except Exception as e:  # noqa: BLE001
+                messagebox.showerror("เปิดไม่ได้", f"{pj.name}\n\n{e}")
+                return
+            for i in self.items:
+                if i.project == pj:
+                    self.select(i)
+                    self.open_review(i)
+                    return
+            it = Item(res.path)
+            it.result, it.duration, it.project = res, res.duration, pj
+            it.state, it.status, it.progress = "done", "เสร็จ", 1.0
+            outs = [pj.parent / f"{pj.name[:-len(core.PROJECT_EXT)]}{e}" for e in (".docx", ".txt", ".srt", ".vtt")]
+            it.outputs = [o for o in outs if o.exists()]
+            self.items.append(it)
+            self._make_row(it)
+            self._update_row(it)
+            self._refresh_count()
+            self.select(it)
+            self.open_review(it)
 
         def _probe(self, it):
             d = core.probe_duration(it.path)
@@ -379,6 +458,7 @@ def main():
             it.row = {"frame": r, "name": name, "sub": sub, "badge": badge, "pb": pb, "rm": rm}
             for w in (r, ic, name, sub, badge):
                 w.bind("<Button-1>", lambda e, i=it: self.select(i))
+                w.bind("<Double-Button-1>", lambda e, i=it: self.open_review(i))
 
         def _update_row(self, it: Item):
             if not it.row:
@@ -387,13 +467,23 @@ def main():
             it.row["badge"].configure(text=it.status, text_color=col)
             it.row["sub"].configure(text=f"{human_dur(it.duration)}" + (
                 f" · ถอดใช้ {human_dur(it.result.seconds)}" if it.result and it.result.seconds >= 1 else
-                (" · ไม่ถึง 1 วินาที" if it.result else "")))
+                (" · ไม่ถึง 1 วินาที" if it.result and it.result.seconds > 0 else "")) + (
+                f" · ควรตรวจ {it.result.n_check}" if it.result and it.result.n_check else ""))
             it.row["pb"].set(it.progress)
             it.row["pb"].configure(progress_color=col)
+
+        def _close_review(self, it):
+            w = self.reviews.pop(id(it), None)
+            try:
+                if w is not None and w.winfo_exists():
+                    w.close()
+            except Exception:  # noqa: BLE001
+                pass
 
         def remove(self, it):
             if self.running:
                 return
+            self._close_review(it)
             self.items.remove(it)
             it.row["frame"].destroy()
             if self.sel is it:
@@ -404,6 +494,8 @@ def main():
         def clear(self):
             if self.running:
                 return
+            for it in self.items:
+                self._close_review(it)
             for it in self.items:
                 it.row["frame"].destroy()
             self.items.clear()
@@ -442,14 +534,30 @@ def main():
                     r = it.result
                     chars = len(r.text.replace("\n", ""))
                     spd = f" · เร็วกว่าเวลาจริง {r.duration / r.seconds:.0f} เท่า" if r.seconds > 0 else ""
-                    self.r_meta.configure(text=f"ความยาว {human_dur(r.duration)} · {chars:,} ตัวอักษร{spd}")
+                    need = f" · ควรตรวจ {r.n_check} ช่วง (กด ตรวจและแก้ไข)" if r.n_check else ""
+                    self.r_meta.configure(text=f"ความยาว {human_dur(r.duration)} · {chars:,} ตัวอักษร{spd}{need}")
                     if self.view.get() == "ตามเวลา":
                         for a, _b, t in core.cues(r):
                             self.txt.insert("end", core.fmt_clock(a), ("ts", "cue"))
                             self.txt.insert("end", "\t" + t + "\n", "cue")
                     else:
                         for p in r.pieces:
-                            self.txt.insert("end", p.text + "\n")
+                            if not p.text.strip():
+                                continue
+                            if p.speaker:
+                                self.txt.insert("end", p.speaker + ": ", "ts")
+                            if p.needs_check and p.unclear:
+                                self.txt.insert("end", p.text, "low")
+                            elif p.needs_check:
+                                last = 0
+                                for a, b in p.flag_spans():
+                                    self.txt.insert("end", p.text[last:a])
+                                    self.txt.insert("end", p.text[a:b], "low")
+                                    last = b
+                                self.txt.insert("end", p.text[last:])
+                            else:
+                                self.txt.insert("end", p.text)
+                            self.txt.insert("end", "\n")
                     if not r.pieces:
                         self.txt.insert("end", "(ไม่พบเสียงพูดในไฟล์นี้)")
                     if it.state == "error" and it.error:
@@ -472,7 +580,8 @@ def main():
             if self.sel and self.sel.result:
                 r = self.sel.result
                 timed = self.view.get() == "ตามเวลา"
-                s = core.timed_text(r) if timed else "\n".join(p.text for p in r.pieces)
+                s = core.timed_text(r) if timed else "\n".join(
+                    (f"{p.speaker}: " if p.speaker else "") + p.text for p in r.pieces if p.text.strip())
                 self.clipboard_clear()
                 self.clipboard_append(s)
                 self.status.configure(text="คัดลอกข้อความ" + ("ตามเวลา" if timed else "") + "แล้ว")
@@ -497,9 +606,9 @@ def main():
                 elif ext == "vtt":
                     core.write_vtt(r, out)
                 elif ext == "txt":
-                    out.write_text((core.timed_text(r) if timed else r.text) + "\n", encoding="utf-8")
+                    core.write_txt(r, out, stamps=timed, mark=self.v_mark.get())
                 else:
-                    core.write_docx(r, out, stamps=timed)
+                    core.write_docx(r, out, stamps=timed, mark=self.v_mark.get())
             except Exception as e:  # noqa: BLE001
                 messagebox.showerror("บันทึกไม่ได้", f"{out.name}\n\n{e}\n\nไฟล์อาจเปิดค้างอยู่ หรือไม่มีสิทธิ์เขียนโฟลเดอร์นี้")
                 return
@@ -546,9 +655,10 @@ def main():
             fmts = {k for k, v in self.v_fmt.items() if v.get()}
             self.running, self.stop_flag = True, False
             self.btn_run.configure(text="■  หยุด", fg_color=("#9CA3AF", "#4B5563"), hover_color=("#6B7280", "#374151"))
-            threading.Thread(target=self._work, args=(todo, fmts, self.v_stamp.get()), daemon=True).start()
+            threading.Thread(target=self._work, args=(todo, fmts, self.v_stamp.get(), self.v_mark.get(),
+                                                      self.v_num.get()), daemon=True).start()
 
-        def _work(self, todo, fmts, stamps):
+        def _work(self, todo, fmts, stamps, mark=True, numbers=False):
             while self.tr is None and not self.tr_err and not self.stop_flag:
                 time.sleep(0.2)
             if self.tr is None:  # โหลดโมเดลไม่ได้ หรือกดหยุดระหว่างรอ
@@ -580,6 +690,11 @@ def main():
                 try:
                     res = core.transcribe_file(self.tr, it.path, progress=prog, stop=lambda: self.stop_flag,
                                                status=stat)
+                    pairs = textfix.get_replacements()      # คำเฉพาะที่ผู้ใช้บันทึกไว้: แก้ให้อัตโนมัติ
+                    if pairs:
+                        core.apply_text_fix(res, lambda t: textfix.replace_all(t, pairs), [x[0] for x in pairs])
+                    if numbers:
+                        core.apply_text_fix(res, textfix.numbers_to_digits)
                     it.result = res
                     if res.duration > 0:
                         it.duration = res.duration
@@ -587,7 +702,10 @@ def main():
                     dup = len(seen.get((str(dest), it.path.stem.lower()), [])) > 1
                     stem = f"{it.path.stem}_{it.path.suffix.lstrip('.')}" if dup else it.path.stem
                     try:
-                        it.outputs = core.save_outputs(res, dest, fmts, stamps, stem=stem) if fmts else []
+                        it.outputs = core.save_outputs(res, dest, fmts, stamps, stem=stem, mark=mark) if fmts else []
+                        dest.mkdir(parents=True, exist_ok=True)
+                        it.project = core.project_path(dest, stem)
+                        core.save_project(res, it.project)
                         it.state, it.status, it.progress = "done", "เสร็จ", 1.0
                     except Exception as e:  # noqa: BLE001  ถอดได้แล้วแต่บันทึกไม่ได้ (โฟลเดอร์ห้ามเขียน ฯลฯ)
                         it.state, it.status, it.progress = "error", "บันทึกไม่ได้", 1.0
@@ -724,6 +842,53 @@ def selftest(out_dir: str) -> int:
             ok &= good
             rep.append(f"{'OK ' if good else 'MISS'} {p.name}: dur={r.duration:.1f}s pieces={len(r.pieces)} "
                        f"text={r.text[:80]!r} outputs={[o.name for o in outs]} in {r.seconds:.2f}s")
+        # ---- 1.3.0: ความมั่นใจ จุดที่ควรตรวจ ไฟล์งาน ผู้พูด ส่งออกพร้อมไฮไลต์ เล่นเสียง แก้คำ ตัวเลข
+        try:
+            import zipfile
+            import textfix
+            import player
+            import review  # noqa: F401  ตรวจว่าแพ็กหน้าตรวจแก้มาครบ
+            src = next((m for m in made if m.suffix == ".mp4"), made[0])
+            r = core.transcribe_file(tr, src)
+            good = all(0.0 <= pc.conf <= 1.0 and isinstance(pc.flags, list) for pc in r.pieces)
+            if not r.pieces:   # เสียงสังเคราะห์อาจถอดไม่ได้: สร้างช่วงทดสอบเอง
+                r.pieces = [core.Piece(0.0, 2.0, "ทดสอบหนึ่งพันบาท", [(0.0, "ทดสอบหนึ่งพันบาท", False)], 0.5,
+                                       ["หนึ่งพัน"], False)]
+            r.pieces[0].flags = r.pieces[0].flags or [r.pieces[0].text[:2]]
+            r.pieces[0].checked = False
+            r.pieces[0].speaker = "ผู้พูด 1"
+            pj = core.project_path(out / "out", "proj")
+            core.save_project(r, pj)
+            r2 = core.load_project(pj)
+            good &= [x.text for x in r2.pieces] == [x.text for x in r.pieces] and r2.pieces[0].speaker == "ผู้พูด 1"
+            good &= r2.n_check >= 1 and r2.review_order()[0] in range(len(r2.pieces))
+            core.write_docx(r2, out / "out" / "mark.docx", True, True)
+            doc = zipfile.ZipFile(out / "out" / "mark.docx").read("word/document.xml").decode("utf-8")
+            meta = zipfile.ZipFile(out / "out" / "mark.docx").read("docProps/core.xml").decode("utf-8")
+            good &= "w:highlight" in doc and "ผู้พูด 1" in doc and "<dc:creator></dc:creator>" in meta
+            core.write_txt(r2, out / "out" / "mark.txt", True, True)
+            good &= core.MARK_L in (out / "out" / "mark.txt").read_text(encoding="utf-8-sig")
+            r2.pieces[0].text, r2.pieces[0].edited = "แก้ข้อความแล้ว ยาวพอให้แบ่งบรรทัดซับไตเติลได้หลายบรรทัด", True
+            good &= bool(core.cues(r2)) and core.cues(r2)[0][2].startswith("ผู้พูด 1: ")
+            good &= textfix.numbers_to_digits("งบประมาณหนึ่งหมื่นเจ็ดพันหนึ่งร้อยห้าสิบบาท")[0].endswith("17,150 บาท")
+            good &= textfix.numbers_to_digits("เราสามารถนั่งเก้าอี้")[1] == 0
+            good &= textfix.replace_all(textfix.replace_all("สปสช แจ้ง", [("สปสช", "สปสช.")])[0],
+                                        [("สปสช", "สปสช.")])[0] == "สปสช. แจ้ง"
+            clip = core.read_clip(src, 1.0, 2.0)
+            good &= abs(len(clip) - player.SR) < player.SR * 0.05
+            pl = player.Player()
+            pl.play_samples(clip, 1.0, 1.25)
+            if os.environ.get("ARUNLAB_ASR_NULL_AUDIO"):
+                pl.wait(5)
+                good &= not pl.error and pl.position > 1.5
+            pl.stop()
+            ok &= good
+            rep.append(f"{'OK ' if good else 'MISS'} review: pieces={len(r.pieces)} conf="
+                       f"{[round(x.conf, 2) for x in r.pieces][:5]} n_check={r2.n_check} clip={len(clip)} "
+                       f"play_err={pl.error!r}")
+        except Exception as e:  # noqa: BLE001
+            ok = False
+            rep.append(f"MISS review: {type(e).__name__}: {e}\n{traceback.format_exc()}")
         if speech:
             wav_text = texts.get(".wav", "")
             want = os.environ.get("ARUNLAB_ASR_EXPECT", "")
