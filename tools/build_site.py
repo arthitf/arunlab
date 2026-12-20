@@ -34,8 +34,8 @@ APPS = [
     dict(slug="transcribe", md=ROOT / "transcribe" / "docs" / "MANUAL_TH.md", img=ROOT / "transcribe" / "docs" / "images",
          icon=ROOT / "transcribe" / "assets" / "app_icon.png", name="Arunlab ถอดเสียง", pre="transcribe-v",
          stem="ArunlabTranscribe", store=False, cover="result.png",
-         lead="ถอดเสียงภาษาไทยจากไฟล์เสียงและวิดีโอ เป็น Word / txt / ซับไตเติล srt vtt",
-         desc="ถอดเสียงภาษาไทยจากไฟล์เสียงและวิดีโอ เป็น Word / txt / srt / vtt"),
+         lead="ถอดเสียงภาษาไทยจากไฟล์เสียงและวิดีโอ บอกจุดที่ไม่แน่ใจ กดฟังแล้วแก้ได้ทันที ได้ Word / txt / ซับไตเติล srt vtt",
+         desc="ถอดเสียงภาษาไทยจากไฟล์เสียงและวิดีโอ บอกจุดที่ไม่แน่ใจ กดฟังแล้วแก้ได้ทันที เป็น Word / txt / srt / vtt"),
 ]
 
 CSS = """
