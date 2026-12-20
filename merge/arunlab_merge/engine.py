@@ -30,11 +30,20 @@ class Cancelled(MergeError):
     """ผู้ใช้กดยกเลิก"""
 
 
-EXCEL_CELLS_PER_SEC = 150_000   # ความเร็วเขียน xlsx โดยประมาณ (วัดจริง ~160k–180k ช่อง/วินาที)
+EXCEL_CELLS_PER_SEC = 600_000   # ความเร็วเขียน xlsx โดยประมาณ (ตัวเขียนแบบเร็ว xlsxfast เผื่อเครื่องช้า)
 
 
 def excel_sheets(res: "MergeResult") -> list[tuple[str, "pl.DataFrame"]]:
     sheets = [("ผลลัพธ์", res.result)]
+    if res.mode == "versions":
+        for name, df in (("ค่าเปลี่ยน", res.mismatch), ("เพิ่มใหม่", res.only_b), ("หายไป", res.only_a),
+                         ("สรุปตามกลุ่ม", res.groups), ("อาจเป็นคู่เดียวกัน", res.suggestions),
+                         ("ปัญหาข้อมูล", res.quality)):
+            if df is not None and df.height:
+                sheets.append((name, df))
+        return sheets
+    if res.groups is not None and res.groups.height:
+        sheets.append(("สรุปตามกลุ่ม", res.groups))
     if res.mismatch is not None and res.mismatch.height:
         sheets.append(("ค่าไม่ตรงกัน", res.mismatch))
     if res.only_a.height and res.result is not res.only_a:
@@ -45,6 +54,10 @@ def excel_sheets(res: "MergeResult") -> list[tuple[str, "pl.DataFrame"]]:
         sheets.append(("key ซ้ำใน B", res.dups_b))
     if res.dups_a is not None and res.dups_a.height:
         sheets.append(("key ซ้ำใน A", res.dups_a))
+    if res.suggestions is not None and res.suggestions.height:
+        sheets.append(("อาจเป็นคู่เดียวกัน", res.suggestions))
+    if res.quality is not None and res.quality.height:
+        sheets.append(("ปัญหาข้อมูล", res.quality))
     return sheets
 
 
@@ -91,6 +104,7 @@ JOIN_TYPES = {
     "full": "ทุกแถวจากทั้ง A และ B",
     "anti_a": "แถวใน A ที่ไม่พบใน B",
     "anti_b": "แถวใน B ที่ไม่พบใน A",
+    "versions": "เทียบไฟล์สองรุ่น: A = รุ่นเก่า, B = รุ่นใหม่ (แถวเพิ่ม หาย และค่าที่เปลี่ยน)",
 }
 
 STATUS_COL = "สถานะการจับคู่"
@@ -124,6 +138,9 @@ class MergeSettings:
     overwrite: bool = False               # False = เติมเฉพาะช่องที่ว่าง
     add_count: bool = False               # เพิ่มคอลัมน์จำนวนแถวที่พบใน B
     compares: dict[str, str] = field(default_factory=dict)  # คอลัมน์ B -> คอลัมน์ A ที่จะเทียบค่า
+    quality: bool = False                 # ตรวจคุณภาพข้อมูลในคอลัมน์ key (ชีต ปัญหาข้อมูล)
+    suggest: bool = False                 # แนะนำคู่ที่อาจเป็นคนเดียวกัน (ชีต อาจเป็นคู่เดียวกัน)
+    group_by: str = ""                    # สรุปผลแยกตามคอลัมน์นี้ของ A (ชีต สรุปตามกลุ่ม)
 
 
 @dataclass
@@ -140,6 +157,10 @@ class MergeResult:
     dups_b: pl.DataFrame | None = None
     mismatch: pl.DataFrame | None = None     # แถวที่ค่าไม่ตรงกัน (ชีต "ค่าไม่ตรงกัน")
     mismatch_mask: pl.DataFrame | None = None  # ช่องผลเทียบที่ไม่ตรง (True) เรียงตรงกับ result
+    quality: pl.DataFrame | None = None        # ปัญหาข้อมูลในคอลัมน์ key
+    suggestions: pl.DataFrame | None = None    # คู่ที่อาจเป็นคนเดียวกัน
+    groups: pl.DataFrame | None = None         # สรุปตามกลุ่ม
+    mode: str = ""                             # "versions" = เทียบไฟล์สองรุ่น
 
 
 # ---------------------------------------------------------------- โหลดไฟล์
@@ -157,18 +178,83 @@ def file_kind(path: str) -> str:
     raise MergeError(f"ไม่รองรับไฟล์ชนิด {ext or '(ไม่มีนามสกุล)'} — ใช้ได้: xlsx, xls, xlsb, xlsm, ods, csv, txt")
 
 
+class PasswordRequired(MergeError):
+    """ไฟล์ Excel ตั้งรหัสผ่านไว้ และยังไม่ได้ใส่รหัส"""
+
+    def __init__(self, path: str):
+        super().__init__(f"ไฟล์ {os.path.basename(path)} ตั้งรหัสผ่านไว้ — ต้องใส่รหัสผ่านเพื่อเปิด")
+        self.path = path
+
+
+# รหัสผ่านและข้อมูลที่ถอดรหัสแล้ว เก็บในหน่วยความจำระหว่างเปิดโปรแกรมเท่านั้น ไม่บันทึกลงดิสก์
+_UNLOCKED: dict[str, tuple[float, bytes]] = {}
+
+
+def _pkey(path: str) -> str:
+    return os.path.normcase(os.path.abspath(path))
+
+
+def _is_encrypted(path: str) -> bool:
+    if file_kind(path) != "excel":
+        return False
+    try:
+        import msoffcrypto
+        with open(path, "rb") as f:
+            return bool(msoffcrypto.OfficeFile(f).is_encrypted())
+    except Exception:  # noqa: BLE001  ไม่ใช่ไฟล์ Office ที่เข้ารหัส
+        return False
+
+
+def needs_password(path: str) -> bool:
+    k = _pkey(path)
+    if k in _UNLOCKED and _UNLOCKED[k][0] == os.path.getmtime(path):
+        return False
+    return _is_encrypted(path)
+
+
+def unlock(path: str, password: str) -> None:
+    """ถอดรหัสไฟล์ Excel ไว้ในหน่วยความจำ (รหัสผิด -> MergeError)"""
+    import io
+    import msoffcrypto
+    try:
+        with open(path, "rb") as f:
+            of = msoffcrypto.OfficeFile(f)
+            of.load_key(password=password)
+            buf = io.BytesIO()
+            of.decrypt(buf)
+    except Exception as e:  # noqa: BLE001
+        if "password" in str(e).lower() or type(e).__name__ in ("InvalidKeyError", "DecryptionError"):
+            raise MergeError("รหัสผ่านไม่ถูกต้อง")
+        raise MergeError(f"ถอดรหัสไฟล์ไม่ได้ ({type(e).__name__}: {e})")
+    _UNLOCKED[_pkey(path)] = (os.path.getmtime(path), buf.getvalue())
+
+
+def forget_passwords() -> None:
+    _UNLOCKED.clear()
+
+
+def _excel_source(path: str):
+    """path ของไฟล์ หรือข้อมูลที่ถอดรหัสแล้ว (bytes) ถ้าไฟล์นั้นปลดล็อกไว้"""
+    hit = _UNLOCKED.get(_pkey(path))
+    if hit and hit[0] == os.path.getmtime(path):
+        return hit[1]
+    return path
+
+
 def list_sheets(path: str) -> list[str]:
     if file_kind(path) != "excel":
         return []
     import fastexcel
     try:
-        return list(fastexcel.read_excel(path).sheet_names)
+        return list(fastexcel.read_excel(_excel_source(path)).sheet_names)
     except FileNotFoundError:
         raise MergeError(f"ไม่พบไฟล์: {path}")
     except PermissionError:
         raise MergeError("เปิดไฟล์ไม่ได้ (ไม่มีสิทธิ์ หรือไฟล์ถูกล็อก)")
     except Exception as e:  # ไฟล์เสีย / มีรหัสผ่าน
-        raise MergeError(f"อ่านไฟล์ Excel ไม่ได้ — ไฟล์อาจเสีย ตั้งรหัสผ่าน หรือไม่ใช่ Excel จริง\n({type(e).__name__}: {e})")
+        if needs_password(path):
+            raise PasswordRequired(path)
+        raise MergeError(f"อ่านไฟล์ Excel ไม่ได้ — ไฟล์อาจเสีย หรือไม่ใช่ Excel จริง\n({type(e).__name__}: {e})")
 
 
 def _excel_col_letter(i: int) -> str:
@@ -225,7 +311,9 @@ def load_table(path: str, sheet: str | None = None, header_row: int = 1) -> pl.D
     try:
         if kind == "excel":
             import fastexcel
-            reader = fastexcel.read_excel(path)
+            if needs_password(path):
+                raise PasswordRequired(path)
+            reader = fastexcel.read_excel(_excel_source(path))
             target = sheet if sheet is not None else 0
             if isinstance(target, str) and target not in reader.sheet_names:
                 raise MergeError(f"ไม่พบชีต '{target}' ในไฟล์")
@@ -860,6 +948,21 @@ def merge(a: pl.DataFrame, b: pl.DataFrame, st: MergeSettings) -> MergeResult:
             raise MergeError(f"key '{p.col_a}' แบบช่วงวันที่: ยังไม่ได้เลือกคอลัมน์วันสิ้นสุดใน B")
     if sum(p.is_special() for p in st.pairs) > 1:
         raise MergeError("ใช้ key แบบพิเศษ (วันที่ ±วัน / ช่วงวันที่ / ชื่อใกล้เคียง) ได้ครั้งละ 1 key — key อื่นต้องตรงกันพอดี")
+    from . import extras
+    if st.how == "versions":
+        r = extras.compare_versions(a, b, st)
+        if st.quality:
+            r.quality = extras.quality_report(a, b, st)
+            r.stats["quality_issues"] = r.quality.height
+            if r.quality.height:
+                r.warnings.insert(0, f"พบปัญหาข้อมูลในคอลัมน์ key {r.quality.height:,} จุด — ดูชีต \"ปัญหาข้อมูล\"")
+        if st.suggest:
+            r.warnings.append("แนะนำคู่ที่อาจตรงกัน ใช้ไม่ได้กับการเทียบไฟล์สองรุ่น — ข้ามให้")
+        if st.group_by:
+            r.groups = extras.group_summary(r, st, a)
+            if r.groups is None:
+                r.warnings.append(f"สรุปตามกลุ่ม: ไม่พบคอลัมน์ '{st.group_by}' ในผลลัพธ์")
+        return r
 
     keys = [f"__k{i}" for i in range(len(st.pairs))]
     notes_a, notes_b = {}, {}
@@ -1140,9 +1243,31 @@ def merge(a: pl.DataFrame, b: pl.DataFrame, st: MergeSettings) -> MergeResult:
                     if shown >= 3:
                         break
 
-    return MergeResult(result=result, only_a=only_a, only_b=only_b, stats=stats, warnings=warnings,
-                       examples=examples, status_col=status_col, fill_mask=fill_mask,
-                       dups_a=dups_a, dups_b=dups_b, mismatch=mismatch, mismatch_mask=mismatch_mask)
+    res = MergeResult(result=result, only_a=only_a, only_b=only_b, stats=stats, warnings=warnings,
+                      examples=examples, status_col=status_col, fill_mask=fill_mask,
+                      dups_a=dups_a, dups_b=dups_b, mismatch=mismatch, mismatch_mask=mismatch_mask)
+    # ---- ฟีเจอร์ที่ผู้ใช้ติ๊กเปิดเอง
+    if st.quality:
+        res.quality = extras.quality_report(a, b, st)
+        stats["quality_issues"] = res.quality.height
+        if res.quality.height:
+            warnings.insert(0, f"พบปัญหาข้อมูลในคอลัมน์ key {res.quality.height:,} จุด — ดูชีต \"ปัญหาข้อมูล\"")
+    if st.suggest:
+        matched_a = set(pairs["__ra"].to_list()) if pairs.height else set()
+        ra = [i for i in range(a.height) if i not in matched_a]
+        rb = only_b_full.get_column("__rb").to_list()
+        res.suggestions, note = extras.suggest_pairs(a, b, st, ra, rb)
+        stats["suggestions"] = res.suggestions.height
+        if note:
+            warnings.append(note)
+        elif res.suggestions.height:
+            warnings.append(f"พบคู่ที่อาจเป็นคนเดียวกัน {res.suggestions.height:,} คู่ (เลขต่าง 1 หลัก สลับหลัก ชื่อคล้าย ฯลฯ)"
+                            " — ดูชีต \"อาจเป็นคู่เดียวกัน\" โปรแกรมไม่ได้รวมให้ ต้องตรวจเอง")
+    if st.group_by:
+        res.groups = extras.group_summary(res, st, a)
+        if res.groups is None and st.how not in ("anti_a", "anti_b"):  # versions ก็สรุปได้
+            warnings.append(f"สรุปตามกลุ่ม: ไม่พบคอลัมน์ '{st.group_by}' ในผลลัพธ์")
+    return res
 
 
 # ---------------------------------------------------------------- บันทึกผล
@@ -1242,9 +1367,16 @@ def _protect_sheets(sheets, protect):
         raise MergeError(str(e))
 
 
+ROW_BG = {}   # สถานะ -> ดัชนีสีพื้นแถวใน xlsxfast.BGS (เติมหลังประกาศสถานะทั้งหมด)
+
+
+ROW_BG.update({ST_NOT_IN_B: 1, ST_NOT_IN_A: 2, "หายไป": 1, "เพิ่มใหม่": 2})
+
+
 def write_excel(res: MergeResult, path: str, summary_rows: list[tuple[str, str]],
                 convert_types: bool = True, progress=None, cancel=None, protect=None) -> None:
-    import xlsxwriter
+    """บันทึก Excel ด้วยตัวเขียนแบบเร็ว (xlsxfast) — สร้าง XML ทีละคอลัมน์ ไม่วนทีละช่อง"""
+    from . import xlsxfast as X
 
     orig = excel_sheets(res)
     sheets = _protect_sheets(orig, protect)
@@ -1255,99 +1387,28 @@ def write_excel(res: MergeResult, path: str, summary_rows: list[tuple[str, str]]
             raise MergeError(f"ชีต '{name}' มี {df.height:,} แถว เกินขีดจำกัดของ Excel (1,048,575 แถว)\nให้บันทึกเป็น CSV แทน")
     _check_writable(path)
     tmp = path + ".tmp-arunlab"
-    total = sum(df.height for _, df in sheets) or 1
-    done = 0
     try:
-        wb = xlsxwriter.Workbook(tmp, {"constant_memory": True, "strings_to_numbers": False,
-                                       "strings_to_formulas": False, "strings_to_urls": False})
-        f_head = wb.add_format({"bold": True, "bg_color": "#0F766E", "font_color": "#FFFFFF", "border": 1,
-                                "border_color": "#0B5D57", "text_wrap": True, "valign": "vcenter"})
-        numfmt = {0: None, 1: "dd/mm/yyyy", 2: "dd/mm/yyyy hh:mm:ss"}
-        cache: dict = {}
-
-        def fmt(bg, kind):
-            k = (bg, kind)
-            if k not in cache:
-                props = {}
-                if bg:
-                    props["bg_color"] = bg
-                if numfmt[kind]:
-                    props["num_format"] = numfmt[kind]
-                cache[k] = wb.add_format(props) if props else None
-            return cache[k]
-
-        row_bg = {ST_NOT_IN_B: MISS_BG, ST_NOT_IN_A: NEW_BG}
         types = decide_types([df for _, df in sheets], {res.status_col} | protected) if convert_types else {}
+        specs = []
         for name, df in sheets:
             out = smart_types(df, types=types) if convert_types else df
-            ws = wb.add_worksheet(name)
-            ws.set_paper(9)           # A4
-            ws.set_landscape()
-            ws.fit_to_pages(1, 0)     # พิมพ์พอดีความกว้างหน้า
-            ws.repeat_rows(0)
-            ws.freeze_panes(1, 0)
-            ws.set_row(0, 30)
-            for ci, w in enumerate(_autowidth(df)):
-                ws.set_column(ci, ci, w)
-            for ci, c in enumerate(out.columns):
-                ws.write_string(0, ci, c, f_head)
-            kinds = [1 if out.schema[c] == pl.Date else 2 if out.schema[c] == pl.Datetime else 0 for c in out.columns]
-            main = df is main_df
-            st_idx = out.columns.index(res.status_col) if (main and res.status_col in out.columns) else -1
-            mask_idx = []
-            if main and res.fill_mask is not None:
-                mask_idx = [(out.columns.index(c), res.fill_mask.get_column(c).to_list(), FILL_BG)
-                            for c in res.fill_mask.columns if c in out.columns]
-            if main and res.mismatch_mask is not None:
-                mask_idx += [(out.columns.index(c), res.mismatch_mask.get_column(c).to_list(), MISMATCH_BG)
-                             for c in res.mismatch_mask.columns if c in out.columns]
-            ncol = out.width
-            plain = [fmt(None, kinds[ci]) for ci in range(ncol)]
-            by_bg = {bgc: [fmt(bgc, kinds[ci]) for ci in range(ncol)] for bgc in (MISS_BG, NEW_BG)}
-            hl = {bgc: [fmt(bgc, kinds[ci]) for ci in range(ncol)] for bgc in (FILL_BG, MISMATCH_BG)}
-            w_str, w_num, w_dt, w_blank = ws.write_string, ws.write_number, ws.write_datetime, ws.write_blank
-            date_cols = {ci for ci in range(ncol) if kinds[ci] == 1}
-            for ri, row in enumerate(out.iter_rows(), start=1):
-                bg = row_bg.get(row[st_idx]) if st_idx >= 0 else None
-                fl = by_bg[bg] if bg else plain
-                if mask_idx:
-                    marked = [(ci, c) for ci, m, c in mask_idx if m[ri - 1]]
-                    if marked:
-                        fl = list(fl)
-                        for ci, c in marked:
-                            fl[ci] = hl[c][ci]
-                        bg = bg or FILL_BG
-                for ci, v in enumerate(row):
-                    f = fl[ci]
-                    if v is None:
-                        if bg and f is not None and (fl is not plain):
-                            w_blank(ri, ci, None, f)
-                        continue
-                    if isinstance(v, str):
-                        w_str(ri, ci, v, f)
-                    elif ci in date_cols:
-                        w_dt(ri, ci, _dt.datetime(v.year, v.month, v.day), f)
-                    elif isinstance(v, (int, float)):
-                        w_num(ri, ci, v, f)
-                    else:
-                        w_dt(ri, ci, v, f)
-                if ri % 2000 == 0:
-                    if cancel is not None and cancel():
-                        raise Cancelled("ยกเลิกการบันทึกแล้ว (ไม่มีไฟล์ใดถูกเขียนทับ)")
-                    if progress:
-                        progress((done + ri) / total)
-            done += df.height
-            ws.autofilter(0, 0, max(df.height, 1), max(out.width - 1, 0))
-
-        ws = wb.add_worksheet("สรุป")
-        f_b = wb.add_format({"bold": True, "font_color": "#0F766E"})
-        ws.set_column(0, 0, 38)
-        ws.set_column(1, 1, 90)
-        for ri, (k, v) in enumerate(summary_rows):
-            ws.write_string(ri, 0, k, f_b if v == "" else None)
-            ws.write_string(ri, 1, v)
-        wb.close()
+            sh = X.Sheet(name, out, _autowidth(df))
+            if df is main_df and res.status_col in df.columns:
+                sh.row_bg = df.get_column(res.status_col).replace_strict(ROW_BG, default=0, return_dtype=pl.Int32)
+                if res.fill_mask is not None:
+                    sh.cell_bg += [(c, res.fill_mask.get_column(c), 3) for c in res.fill_mask.columns]
+                if res.mismatch_mask is not None:
+                    sh.cell_bg += [(c, res.mismatch_mask.get_column(c), 4) for c in res.mismatch_mask.columns]
+            elif res.status_col in df.columns and getattr(res, "mode", "") == "versions":
+                sh.row_bg = df.get_column(res.status_col).replace_strict(ROW_BG, default=0, return_dtype=pl.Int32)
+            specs.append(sh)
+        summ = pl.DataFrame({"k": [k for k, _ in summary_rows], "v": [v for _, v in summary_rows]},
+                            schema={"k": pl.String, "v": pl.String})
+        specs.append(X.Sheet("สรุป", summ, [38, 90], header=False, bold_rows=summ.get_column("v") == ""))
+        X.write(tmp, specs, progress=progress, cancel=cancel)
         os.replace(tmp, path)
+    except X.Cancelled:
+        raise Cancelled("ยกเลิกการบันทึกแล้ว (ไม่มีไฟล์ใดถูกเขียนทับ)")
     except MergeError:
         raise
     except PermissionError:
@@ -1360,8 +1421,6 @@ def write_excel(res: MergeResult, path: str, summary_rows: list[tuple[str, str]]
                 os.remove(tmp)
             except OSError:
                 pass
-    if progress:
-        progress(1.0)
 
 
 def write_csv(df: pl.DataFrame, path: str, protect=None) -> None:
@@ -1390,7 +1449,8 @@ def summary_rows(res: MergeResult, st: MergeSettings, file_a: str, file_b: str,
     rows = [
         (f"{APP_NAME} {__version__}", ""),
         ("วันเวลาที่สร้าง", _dt.datetime.now().strftime("%d/%m/%Y %H:%M")),
-        ("ไฟล์ A", file_a), ("ไฟล์ B", file_b),
+        ("ไฟล์ A" + (" (รุ่นเก่า)" if res.mode == "versions" else ""), file_a),
+        ("ไฟล์ B" + (" (รุ่นใหม่)" if res.mode == "versions" else ""), file_b),
         ("วิธีรวม", JOIN_TYPES[st.how]),
     ]
     for i, p in enumerate(st.pairs, 1):
@@ -1420,6 +1480,25 @@ def summary_rows(res: MergeResult, st: MergeSettings, file_a: str, file_b: str,
             if m in METHODS:
                 rows.append((f"คอลัมน์ {col}", METHODS[m]))
         rows.append(("หมายเหตุ", "ไม่มีการบันทึกรหัสผ่านหรือรหัสลับไว้ในไฟล์นี้หรือในโปรแกรม"))
+    extra = []
+    if st.quality:
+        extra.append(("ตรวจคุณภาพข้อมูล", f"พบ {s.get('quality_issues', 0):,} จุด (ชีต ปัญหาข้อมูล)"))
+    if st.suggest:
+        extra.append(("แนะนำคู่ที่อาจเป็นคนเดียวกัน", f"{s.get('suggestions', 0):,} คู่ (ชีต อาจเป็นคู่เดียวกัน) ต้องตรวจเอง"))
+    if st.group_by and res.groups is not None:
+        extra.append(("สรุปตามกลุ่ม", f"แยกตาม {st.group_by} (ชีต สรุปตามกลุ่ม)"))
+    if res.mode == "versions":
+        rows += [("คอลัมน์ที่เทียบ", ", ".join(s.get("compared_cols", []))), ("ผลการเทียบ", ""),
+                 ("แถวในรุ่นเก่า (A)", f"{s['rows_a']:,}"), ("แถวในรุ่นใหม่ (B)", f"{s['rows_b']:,}"),
+                 ("เพิ่มใหม่ (ระบายสีเหลือง)", f"{s['added']:,}"), ("หายไป (ระบายสีแดง)", f"{s['removed']:,}"),
+                 ("ค่าเปลี่ยน (ช่องที่เปลี่ยนระบายสีส้ม)", f"{s['changed']:,}"), ("เหมือนเดิม", f"{s['same']:,}")]
+        rows += [(f"  เปลี่ยนในคอลัมน์ {c}", f"{n:,} แถว") for c, n in s.get("per_col", {}).items() if n]
+        rows += extra
+        if res.warnings:
+            rows.append(("ข้อควรระวัง", ""))
+            rows += [(f"{i}.", w) for i, w in enumerate(res.warnings, 1)]
+        return rows + [("", ""), ("ผู้พัฒนา", CREDIT)]
+    rows += extra
     rows += [
         ("ผลการจับคู่", ""),
         ("แถวในไฟล์ A", f"{s['rows_a']:,}"),

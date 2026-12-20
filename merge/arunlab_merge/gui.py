@@ -8,7 +8,7 @@ import sys
 import traceback
 
 import polars as pl
-from PySide6.QtCore import QAbstractTableModel, QModelIndex, QSettings, Qt, QThread, QUrl, Signal
+from PySide6.QtCore import QAbstractTableModel, QEvent, QModelIndex, QSettings, Qt, QThread, QUrl, Signal
 from PySide6.QtGui import QDesktopServices, QIcon, QKeySequence, QPixmap, QShortcut
 from PySide6.QtWidgets import (QAbstractItemView, QApplication, QButtonGroup, QCheckBox, QComboBox,
                                QFileDialog, QFrame, QHBoxLayout, QHeaderView, QInputDialog, QLabel, QLineEdit, QMainWindow, QMenu, QMessageBox, QProgressBar, QPushButton,
@@ -325,10 +325,30 @@ class FilePanel(QFrame):
     def open_path(self, path: str):
         self.open_paths([path])
 
+    def _ask_passwords(self, paths: list[str]) -> bool:
+        """ถามรหัสผ่านของไฟล์ Excel ที่ล็อกไว้ (เก็บในหน่วยความจำเท่านั้น ไม่บันทึก)"""
+        for p in paths:
+            if not E.needs_password(p):
+                continue
+            msg = (f"ไฟล์ {os.path.basename(p)} ตั้งรหัสผ่านไว้\nใส่รหัสผ่านเพื่อเปิด "
+                   "(โปรแกรมไม่บันทึกรหัสผ่าน และไม่แก้ไขไฟล์ต้นฉบับ)")
+            while True:
+                pw, ok = QInputDialog.getText(self, "ไฟล์มีรหัสผ่าน", msg, QLineEdit.Password)
+                if not ok:
+                    return False
+                try:
+                    E.unlock(p, pw)
+                    break
+                except E.MergeError as e:
+                    msg = f"{e} — ลองอีกครั้ง\nไฟล์ {os.path.basename(p)}"
+        return True
+
     def open_paths(self, paths: list[str], keep_options: bool = False):
         try:
             for p in paths:
                 E.file_kind(p)
+            if not self._ask_passwords(paths):
+                return
             sheets = E.list_sheets(paths[0])
         except E.MergeError as e:
             self.error.emit(str(e), "")
@@ -623,8 +643,35 @@ class MainWindow(QMainWindow):
         self.chk_types.setChecked(True)
         opts.addWidget(self.chk_keys)
         opts.addWidget(self.chk_types)
-        opts.addStretch(1)
         l2.addLayout(opts)
+        # ตัวเลือกเสริม (ปิดไว้ก่อน ติ๊กเมื่อต้องการ)
+        self.chk_quality = QCheckBox("ตรวจคุณภาพข้อมูล")
+        self.chk_quality.setToolTip("หาค่าที่น่าจะผิดในคอลัมน์ key ของทั้งสองไฟล์ เช่น เลข 13 หลักที่หลักตรวจสอบไม่ถูก "
+                                    "ความยาวไม่ครบ เลขแบบ E+ วันที่อ่านไม่ได้ หรือวันที่ในอนาคต\n"
+                                    "แยกไว้ในชีต \"ปัญหาข้อมูล\" พร้อมเลขแถว")
+        self.chk_suggest = QCheckBox("แนะนำคู่ที่อาจตรงกัน")
+        self.chk_suggest.setToolTip("แถวที่จับคู่ไม่ได้ แต่ key ใกล้กันมาก เช่น เลขต่างกัน 1 หลัก เลขสลับที่ "
+                                    "วันกับเดือนสลับกัน หรือชื่อสะกดต่างเล็กน้อย\n"
+                                    "แยกไว้ในชีต \"อาจเป็นคู่เดียวกัน\" ให้ตรวจเอง — ไม่รวมให้อัตโนมัติ")
+        opts.addWidget(self.chk_quality)
+        opts.addStretch(1)
+        ex2 = QHBoxLayout()
+        self.chk_group = QCheckBox("สรุปแยกตาม")
+        self.chk_group.setToolTip("เพิ่มชีต \"สรุปตามกลุ่ม\" นับจำนวนที่พบ/ไม่พบในแต่ละกลุ่ม เช่น แยกตามหน่วยบริการ\n"
+                                  "ถ้าเลือกคอลัมน์วันที่ จะสรุปเป็นรายเดือน")
+        self.cmb_group = QComboBox()
+        self.cmb_group.setSizeAdjustPolicy(QComboBox.AdjustToMinimumContentsLengthWithIcon)
+        self.cmb_group.setMinimumContentsLength(10)
+        self.cmb_group.setEnabled(False)
+        self.chk_group.toggled.connect(self.cmb_group.setEnabled)
+        for w in (self.chk_quality, self.chk_suggest, self.chk_group):
+            w.toggled.connect(self._invalidate)
+        self.cmb_group.currentIndexChanged.connect(self._invalidate)
+        self.cmb_group.setToolTip("คอลัมน์ของไฟล์ A ที่ใช้แยกกลุ่ม")
+        ex2.addWidget(self.chk_suggest)
+        ex2.addWidget(self.chk_group)
+        ex2.addWidget(self.cmb_group, 1)
+        l2.addLayout(ex2)
 
         left = QWidget()
         ll = QVBoxLayout(left)
@@ -691,6 +738,8 @@ class MainWindow(QMainWindow):
         sc.setFrameShape(QFrame.NoFrame)
         sc.setStyleSheet("QScrollArea, QScrollArea > QWidget > QWidget { background: transparent; }")
         sc.setWidget(self._build_guide())
+        self._guide_scroll = sc
+        sc.viewport().installEventFilter(self)
         self.right_stack.addWidget(sc)
         self.summary = QTextBrowser()
         self.right_stack.addWidget(self.summary)
@@ -780,6 +829,21 @@ class MainWindow(QMainWindow):
                          ("Ctrl+T", self.save_template), ("Ctrl+Shift+T", self.open_template),
                          ("F1", self.help), ("Escape", self.cancel_work)):
             QShortcut(QKeySequence(keys), self, activated=fn)
+
+    def eventFilter(self, obj, ev):
+        sc = getattr(self, "_guide_scroll", None)
+        if sc is not None and obj is sc.viewport() and ev.type() == QEvent.Resize:
+            self._fit_guide_labels()
+        return super().eventFilter(obj, ev)
+
+    def _fit_guide_labels(self):
+        """QLabel ที่ตัดบรรทัดไม่บอกความสูงจริงให้ layout — ตั้งความสูงขั้นต่ำเอง ไม่ให้ข้อความทับภาพตัวอย่าง"""
+        sc = getattr(self, "_guide_scroll", None)
+        if sc is None:
+            return
+        wdt = max(120, sc.viewport().width() - 6)
+        for lab in (self.g_text, self.g_keys):
+            lab.setMinimumHeight(max(0, lab.heightForWidth(wdt)))
 
     def showEvent(self, ev):
         super().showEvent(ev)
@@ -902,11 +966,13 @@ class MainWindow(QMainWindow):
         self.g_title.setText(f"ตัวอย่าง: {JOIN_SHORT[how]}")
         self.g_canvas.set_how(how)
         self.g_text.setText(JOIN_EXPLAIN[how])
+        self._fit_guide_labels()
         pairs = self.current_pairs(validate=False)
         c = T.P
         if not pairs or self.pa.df is None or self.pb.df is None:
             self.g_keys.setText(f"<span style='color:{c['MUTED']}'>เลือกไฟล์ A และ B แล้ว จะเห็นตัวอย่างการปรับ key "
                                 "จากข้อมูลจริงของคุณที่นี่</span>")
+            self._fit_guide_labels()
             return
         rows = []
         for i, p in enumerate(pairs[:3]):
@@ -942,6 +1008,7 @@ class MainWindow(QMainWindow):
         ex = ("<p style='margin:6px 0 0 0'><b>ตั้งค่าเพิ่มเติม</b><br>" + "<br>".join(extra) + "</p>") if extra else ""
         self.g_keys.setText("<p style='margin:0 0 2px 0'><b>ตัวอย่างการปรับ key จากไฟล์ของคุณ</b></p>"
                             "<table cellpadding='1' cellspacing='0'>" + "".join(rows) + "</table>" + ex)
+        self._fit_guide_labels()
 
     @staticmethod
     def _samples(df: pl.DataFrame, col: str, p: E.KeyPair, n: int = 2) -> list[tuple[str, str | None]]:
@@ -978,10 +1045,11 @@ class MainWindow(QMainWindow):
             w.setEnabled(not mb)
         for t in self.tiles.values():
             t.setEnabled(not mb)
-        anti = self.current_how() in ("anti_a", "anti_b")
+        anti = self.current_how() in ("anti_a", "anti_b", "versions")
         self.g3.setEnabled(not mb and not anti)
         self.dup.setEnabled(not mb and not anti)
         self.chk_count.setEnabled(not mb and not anti)
+        self.chk_suggest.setEnabled(not mb and self.current_how() != "versions")
         self.seg_result.setEnabled(self._result is not None)
 
     def _invalidate(self, *_):
@@ -1206,6 +1274,18 @@ class MainWindow(QMainWindow):
                 self.bcols.setCellWidget(r, 2, cmp)
         self.bcols.blockSignals(False)
         self.bcols.setColumnHidden(2, not self.chk_cmp.isChecked())
+        self._rebuild_group_combo()
+
+    def _rebuild_group_combo(self, want: str | None = None):
+        a = self.pa.df
+        cur = want if want is not None else self.cmb_group.currentData()
+        self.cmb_group.blockSignals(True)
+        self.cmb_group.clear()
+        self.cmb_group.addItem("— เลือกคอลัมน์ —", None)
+        for c in (a.columns if a is not None else []):
+            self.cmb_group.addItem(c, c)
+        self.cmb_group.setCurrentIndex(max(0, self.cmb_group.findData(cur)) if cur else 0)
+        self.cmb_group.blockSignals(False)
 
     def _toggle_compare(self, on: bool):
         self.settings.setValue("show_compare", "true" if on else "false")
@@ -1261,10 +1341,15 @@ class MainWindow(QMainWindow):
                     targets[name] = tgt
             if cmpv and self.chk_cmp.isChecked():
                 compares[name] = cmpv
+        group = (self.cmb_group.currentData() or "") if self.chk_group.isChecked() else ""
+        if self.chk_group.isChecked() and not group:
+            raise E.MergeError("ติ๊ก \"สรุปแยกตาม\" แล้ว แต่ยังไม่ได้เลือกคอลัมน์")
         return E.MergeSettings(self.current_pairs(), self.current_how(), cols, self.chk_keys.isChecked(),
                                dup_mode=self.dup.currentData(), targets=targets,
                                overwrite=self.chk_over.isChecked(), add_count=self.chk_count.isChecked(),
-                               compares=compares)
+                               compares=compares, quality=self.chk_quality.isChecked(),
+                               suggest=self.chk_suggest.isChecked() and self.current_how() != "versions",
+                               group_by=group)
 
     # ------------------------------------------------------------ ทำงาน
     def _run(self, fn, args, on_done, label, with_progress=False, cancellable=False, **kwargs):
@@ -1337,7 +1422,63 @@ class MainWindow(QMainWindow):
                 then()
         self._run(E.merge, (self.pa.df, self.pb.df, st), done, "กำลังจับคู่ข้อมูล…")
 
+    def _extras_html(self, res: E.MergeResult) -> list[str]:
+        s, c, h = res.stats, T.P, []
+        if res.quality is not None:
+            n = s.get("quality_issues", 0)
+            h.append(f"<p style='margin:6px 0 2px 0'><b style='color:{c['WARN'] if n else c['OK']}'>"
+                     + (f"🔍 พบปัญหาข้อมูล {n:,} จุด" if n else "🔍 ตรวจคุณภาพข้อมูลแล้ว ไม่พบปัญหา") + "</b>"
+                     + (f" <span style='color:{c['MUTED']}'>(ชีต ปัญหาข้อมูล)</span>" if n else "") + "</p>")
+            if n:
+                top = res.quality.group_by("ปัญหา").len().sort("len", descending=True).head(4)
+                h.append("<ul style='margin:0'>" + "".join(f"<li>{html.escape(p)}: {k:,}</li>" for p, k in top.iter_rows())
+                         + "</ul>")
+        if res.suggestions is not None:
+            n = s.get("suggestions", 0)
+            h.append(f"<p style='margin:6px 0 2px 0'><b style='color:{c['ACCENT']}'>💡 อาจเป็นคู่เดียวกัน {n:,} คู่</b> "
+                     f"<span style='color:{c['MUTED']}'>(ชีต อาจเป็นคู่เดียวกัน — ตรวจเอง ไม่ได้รวมให้)</span></p>")
+        if res.groups is not None:
+            h.append(f"<p style='margin:6px 0 2px 0'><b>📊 สรุปตามกลุ่ม</b> {max(0, res.groups.height - 1):,} กลุ่ม "
+                     f"<span style='color:{c['MUTED']}'>(ชีต สรุปตามกลุ่ม)</span></p>")
+        return h
+
+    def _warn_html(self, res: E.MergeResult, ok_text: str) -> list[str]:
+        c = T.P
+        if res.warnings:
+            return ([f"<p style='margin:8px 0 2px 0'><b style='color:{c['WARN']}'>⚠ ข้อควรระวัง</b></p><ul style='margin:0'>"]
+                    + [f"<li>{html.escape(w)}</li>" for w in res.warnings] + ["</ul>"])
+        return [f"<p style='color:{c['OK']}'>✓ {ok_text}</p>"]
+
+    def _render_versions(self, res: E.MergeResult):
+        s, c = res.stats, T.P
+
+        def tile(n, label, col):
+            return (f"<td width='25%' style='background:{c['CARD']}; padding:6px'>"
+                    f"<span style='font-size:15pt; color:{col}'><b>{n:,}</b></span><br>"
+                    f"<span style='color:{c['MUTED']}'>{label}</span></td>")
+        diff = s["added"] + s["removed"] + s["changed"]
+        h = [f"<p style='font-size:13pt; margin:2px 0 6px 0'><b style='color:{c['WARN'] if diff else c['OK']}'>"
+             + (f"เปลี่ยนไป {diff:,} แถว" if diff else "สองรุ่นเหมือนกันทุกแถว")
+             + f"</b> <span style='color:{c['MUTED']}'>(เก่า {s['rows_a']:,} → ใหม่ {s['rows_b']:,} แถว)</span></p>",
+             "<table width='100%' cellspacing='4'><tr>",
+             tile(s["added"], "เพิ่มใหม่", c["WARN"] if s["added"] else c["TEXT"]),
+             tile(s["removed"], "หายไป", c["ERR"] if s["removed"] else c["TEXT"]),
+             tile(s["changed"], "ค่าเปลี่ยน", c["WARN"] if s["changed"] else c["TEXT"]),
+             tile(s["same"], "เหมือนเดิม", c["TEXT"]), "</tr></table>",
+             f"<p style='margin:2px 0; color:{c['MUTED']}'>ในไฟล์ Excel: เพิ่มใหม่ = สีเหลือง · หายไป = สีแดง · "
+             "ช่องที่เปลี่ยน = สีส้ม พร้อมค่าเดิม → ค่าใหม่</p>"]
+        per = {k: v for k, v in s.get("per_col", {}).items() if v}
+        if per:
+            h.append("<p style='margin:6px 0 2px 0'><b>คอลัมน์ที่เปลี่ยน</b> "
+                     + ", ".join(f"{html.escape(k)} {v:,} แถว" for k, v in sorted(per.items(), key=lambda x: -x[1])) + "</p>")
+        h += self._extras_html(res)
+        h += self._warn_html(res, "ไม่พบ key ซ้ำหรือค่าผิดรูปแบบ")
+        self.summary.setHtml("".join(h))
+
     def render_summary(self, res: E.MergeResult):
+        if res.mode == "versions":
+            self._render_versions(res)
+            return
         s = res.stats
         c = T.P
         pct = (s["matched_a"] / s["rows_a"] * 100) if s["rows_a"] else 0
@@ -1365,12 +1506,8 @@ class MainWindow(QMainWindow):
             h.append(f"<p style='margin:6px 0 2px 0'><b style='color:{c['OK']}'>✚ เติมข้อมูลจาก B</b> "
                      + ", ".join(f"{html.escape(k)} {v:,} ช่อง" for k, v in filled.items())
                      + f" <span style='color:{c['MUTED']}'>(ระบายสีเขียวในไฟล์ Excel)</span></p>")
-        if res.warnings:
-            h.append(f"<p style='margin:8px 0 2px 0'><b style='color:{c['WARN']}'>⚠ ข้อควรระวัง</b></p><ul style='margin:0'>")
-            h += [f"<li>{html.escape(w)}</li>" for w in res.warnings]
-            h.append("</ul>")
-        else:
-            h.append(f"<p style='color:{c['OK']}'>✓ ไม่พบ key ซ้ำหรือค่าผิดรูปแบบ</p>")
+        h += self._extras_html(res)
+        h += self._warn_html(res, "ไม่พบ key ซ้ำหรือค่าผิดรูปแบบ")
         if res.examples:
             h.append("<p style='margin:8px 0 2px 0'><b>ตัวอย่างการปรับ key ก่อนจับคู่</b></p><table cellpadding='2'>")
             for col, old, new in res.examples[:8]:
@@ -1665,7 +1802,13 @@ class MainWindow(QMainWindow):
         self.chk_over.setChecked(st.overwrite)
         self.chk_types.setChecked(bool(ui.get("convert_types", True)))
         self.chk_cmp.setChecked(bool(ui.get("show_compare", bool(st.compares))))
+        self.chk_quality.setChecked(st.quality)
+        self.chk_suggest.setChecked(st.suggest)
         self._rebuild_bcols()
+        self._rebuild_group_combo(st.group_by)
+        self.chk_group.setChecked(bool(st.group_by) and self.cmb_group.currentData() == st.group_by)
+        if st.group_by and a is not None and st.group_by not in a.columns:
+            missing.append(f"สรุปแยกตาม {st.group_by}")
         want = set(st.b_columns or [])
         self.bcols.blockSignals(True)
         for i in range(self.bcols.rowCount()):

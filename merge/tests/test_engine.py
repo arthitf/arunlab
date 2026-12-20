@@ -97,7 +97,7 @@ def test_null_keys_never_match():
 def test_all_join_types():
     a, b = base_ab()
     p = [E.KeyPair("PID", "CID")]
-    h = {how: E.merge(a, b, E.MergeSettings(p, how)).result.height for how in E.JOIN_TYPES}
+    h = {how: E.merge(a, b, E.MergeSettings(p, how)).result.height for how in E.JOIN_TYPES if how != "versions"}
     assert h == {"left": 6, "inner": 3, "full": 7, "anti_a": 3, "anti_b": 1}
     ab = E.merge(a, b, E.MergeSettings(p, "anti_b")).result
     assert ab.columns == b.columns and ab["CID"].to_list() == ["9999999999999"]
