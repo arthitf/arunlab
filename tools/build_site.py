@@ -159,7 +159,13 @@ def build(app):
 <h2 id="more">โปรแกรมอื่นจาก Arunlab</h2>
 <div class="more">{others}</div>
 
-<footer>พัฒนาโดย arthit.f (Arthit Fischer) · <a href="https://github.com/{REPO}">GitHub</a> · <a href="../privacy/">นโยบายความเป็นส่วนตัว</a> · <a href="../feedback/?app={quote(name)}">แจ้งปัญหา / เสนอฟีเจอร์</a> · <a href="../#support">สนับสนุนผู้พัฒนา</a><br>
+<div class="card" id="support" style="text-align:center">
+  <h2 style="margin:0 0 6px;font-size:20px;border:0;padding:0">สนับสนุนผู้พัฒนา</h2>
+  <p class="small" style="margin:0 0 12px">ใช้ฟรีทุกฟีเจอร์ ถ้าโปรแกรมช่วยงานได้ สนับสนุนผ่านพร้อมเพย์ได้ตามสะดวก</p>
+  <img src="../img/promptpay.png" alt="QR พร้อมเพย์ สนับสนุนผู้พัฒนา" style="width:170px;height:170px;border-radius:10px;border:1px solid #d7e9e6;background:#fff">
+</div>
+
+<footer>พัฒนาโดย arthit.f (Arthit Fischer) · <a href="https://github.com/{REPO}">GitHub</a> · <a href="../privacy/">นโยบายความเป็นส่วนตัว</a> · <a href="../feedback/?app={quote(name)}">แจ้งปัญหา / เสนอฟีเจอร์</a> · <a href="#support">สนับสนุนผู้พัฒนา</a><br>
 โมเดล OCR / ตัดคำ / ถอดเสียง โดย iApp Technology ("OpenThai" เป็นเครื่องหมายการค้าของ iApp Technology)</footer>
 </div>
 <a class="top" href="#">↑ บนสุด</a>
