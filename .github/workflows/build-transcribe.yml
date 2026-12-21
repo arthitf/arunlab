@@ -179,7 +179,15 @@ jobs:
             V="$(grep -m1 -oP 'VERSION *= *"\K[0-9.]+' transcribe/app.py)"; TAG="transcribe-v$V"
             test -n "$V" || { echo "อ่านเลขรุ่นไม่ได้"; exit 1; }
             if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
-              echo "มี Release $TAG แล้ว ข้าม (ถ้าจะออกรุ่นใหม่ให้เพิ่มเลขรุ่นในโค้ด)"; exit 0
+              # มี Release ของรุ่นนี้แล้ว: แนบเฉพาะไฟล์ชนิดใหม่ที่ยังไม่มีใน Release (เช่น .msix) ไฟล์เดิมไม่แตะ
+              have="$(gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json assets -q '.assets[].name')"
+              for f in out/*; do
+                n="$(basename "$f")"
+                if ! grep -qxF "$n" <<< "$have"; then
+                  echo "แนบไฟล์ใหม่: $n"; gh release upload "$TAG" "$f" --repo "$GITHUB_REPOSITORY"
+                fi
+              done
+              exit 0
             fi
           fi
           # ถ้ามี Release ของ tag นี้อยู่แล้ว (เช่นสร้างจากหน้าเว็บ GitHub) ให้แนบไฟล์เข้า Release เดิม
