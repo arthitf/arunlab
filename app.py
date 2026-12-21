@@ -23,7 +23,7 @@ def main():
     import ocr_core
 
     APP = "Arunlab OCR"
-    VERSION = "1.9.1"
+    VERSION = "1.10.0"
     AUTHOR = "arthit.f"
     IS_MAC = sys.platform == "darwin"
     IS_LINUX = sys.platform.startswith("linux")
@@ -293,24 +293,29 @@ def main():
             lbl_lang.pack_forget()
     v_lang.trace_add("write", on_lang)
 
+    # ตัวเลือก 2 คอลัมน์ (ให้พอดีจอ 1366×768)
+    fo = ttk.Frame(f_adv)
+    fo.pack(fill="x", padx=4, pady=(1, 4))
+    fo.columnconfigure(0, weight=1)
+    fo.columnconfigure(1, weight=1)
+
+    def opt(var, text, r, c, fn=None):
+        ttk.Checkbutton(fo, variable=var, text=text).grid(row=r, column=c, sticky="w", pady=1, padx=(0, 6))
+        if fn:
+            var.trace_add("write", lambda *_: fn(var.get()))
+
     v_tables = tk.BooleanVar(value=True)
-    ttk.Checkbutton(f_adv, variable=v_tables,
-                    text="หาตาราง (ทำเป็นตารางใน Word / Excel)"
-                    ).pack(anchor="w", padx=4, pady=1)
     v_fixsp = tk.BooleanVar(value=True)
-    ttk.Checkbutton(f_adv, variable=v_fixsp,
-                    text="แก้ช่องว่างผิดกลางคำ (\"โรงพ ยาบาล\" → \"โรงพยาบาล\")"
-                    ).pack(anchor="w", padx=4, pady=1)
-    v_fixsp.trace_add("write", lambda *_: ocr_core.set_fix_spaces(v_fixsp.get()))
     v_dewarp = tk.BooleanVar(value=False)
-    ttk.Checkbutton(f_adv, variable=v_dewarp,
-                    text="แก้ภาพกระดาษงอ/เอียง (ภาพถ่ายมือถือ ช้าลง ~3 เท่า)"
-                    ).pack(anchor="w", padx=4, pady=1)
-    v_dewarp.trace_add("write", lambda *_: ocr_core.set_dewarp(v_dewarp.get()))
+    v_rotate = tk.BooleanVar(value=True)
+    v_mark = tk.BooleanVar(value=False)
     v_textlayer = tk.BooleanVar(value=True)
-    ttk.Checkbutton(f_adv, variable=v_textlayer,
-                    text="PDF ที่มีข้อความอยู่แล้ว ใช้ข้อความเดิม (ไม่ต้อง OCR)"
-                    ).pack(anchor="w", padx=4, pady=(1, 4))
+    opt(v_tables, "หาตาราง (Word / Excel)", 0, 0)
+    opt(v_rotate, "หมุนหน้ากลับหัว/ตะแคงให้ตรง", 0, 1, ocr_core.set_auto_rotate)
+    opt(v_fixsp, "แก้ช่องว่างผิดกลางคำ", 1, 0, ocr_core.set_fix_spaces)
+    opt(v_mark, "เน้นสีบรรทัดที่ไม่แน่ใจใน Word", 1, 1, ocr_core.set_mark_low)
+    opt(v_dewarp, "แก้ภาพกระดาษงอ (ช้าลง ~3 เท่า)", 2, 0, ocr_core.set_dewarp)
+    opt(v_textlayer, "PDF มีข้อความแล้ว ใช้ข้อความเดิม", 2, 1)
 
     f_run = ttk.Frame(col_l)
     f_run.pack(fill="x", pady=(0, 6))
@@ -654,7 +659,7 @@ def main():
                     dpi=int(v_dpi.get()), use_text_layer=v_textlayer.get(), workers=workers,
                     find_tables=v_tables.get(),
                     combine=v_combine.get(), combine_name=v_cname.get().strip(),
-                    lang=cur_lang(), fix_spaces_on=v_fixsp.get())
+                    lang=cur_lang(), fix_spaces_on=v_fixsp.get(), auto_rotate=v_rotate.get())
 
         def job():
             outputs = []
@@ -752,6 +757,14 @@ def selftest(out_path: str) -> int:
             hit = w in r["text"].replace(" ", "")
             ok &= hit
             report.append(f"{'OK ' if hit else 'MISS'} {w}")
+        # หมุนหน้าอัตโนมัติ: ภาพตะแคง/กลับหัวต้องถูกหมุนกลับ ภาพตรงต้องไม่ถูกหมุน
+        eng = ocr_core._engine("th")
+        for deg in (0, 90, 180, 270):
+            got, _im, rr = ocr_core.auto_orient(eng, img.rotate(deg, expand=True))
+            hit = got == deg and "ทดสอบ" in rr["text"].replace(" ", "")
+            ok &= hit
+            confs = [round(ln["confidence"], 2) for ln in rr["lines"]]
+            report.append(f"{'OK ' if hit else 'MISS'} auto-rotate {deg} -> {got} conf={confs}")
         md = ocr_core.model_dir()
         files = {f: (md / f).exists() for f in ("rec2.onnx", "judge9.onnx", "dewarp/dewarp_mask.onnx",
                                                  "dewarp/inference.onnx")}
@@ -830,7 +843,14 @@ def selftest(out_path: str) -> int:
                   "text": "Größe 175 cm\nทดสอบภาษาไทย", "label": "a.jpg", "gpage": 1,
                   "blocks": [{"type": "text", "text": "Größe ทดสอบ"},
                              {"type": "table", "rows": [["A", "B"], ["1,250.50", "0123"]]}]}]
+        pages[0]["lines"] = [{"text": "ทดสอบ", "confidence": 0.5, "box": []}]
+
+        def docx_mark(o):  # เน้นสีบรรทัดที่ไม่แน่ใจ: ต้องระบายได้ 1 จุดพอดี
+            n = ocr_core.write_docx("selftest", pages, o, mark=True)
+            if n != 1:
+                raise AssertionError(f"highlighted {n} spans, expected 1")
         for name, fn in (("docx", lambda o: ocr_core.write_docx("selftest", pages, o)),
+                         ("mark.docx", docx_mark),
                          ("xlsx", lambda o: ocr_core.write_xlsx("selftest", pages, o)),
                          ("txt", lambda o: ocr_core.write_txt(pages, o))):
             o = tmp / f"selftest.{name}"
