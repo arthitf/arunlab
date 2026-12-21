@@ -844,6 +844,11 @@ class MainWindow(QMainWindow):
         wdt = max(120, sc.viewport().width() - 6)
         for lab in (self.g_text, self.g_keys):
             lab.setMinimumHeight(max(0, lab.heightForWidth(wdt)))
+        # QScrollArea ปรับขนาดเนื้อหาเฉพาะตอนตัวเองถูกย่อ/ขยาย — บอกความสูงขั้นต่ำของเนื้อหาให้ชัด ไม่ให้ภาพกับข้อความทับกัน
+        cw = sc.widget()
+        if cw is not None and cw.layout() is not None:
+            cw.layout().activate()
+            cw.setMinimumHeight(cw.layout().minimumSize().height())
 
     def showEvent(self, ev):
         super().showEvent(ev)
