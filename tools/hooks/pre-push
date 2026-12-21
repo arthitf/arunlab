@@ -1,0 +1,3 @@
+#!/bin/sh
+# ตรวจก่อน push (ไม่บังคับ) — ติดตั้ง: git config core.hooksPath tools/hooks
+python tools/check_repo.py || { echo "ตรวจไม่ผ่าน — แก้ก่อน push (หรือ git push --no-verify ถ้าจำเป็นจริง)"; exit 1; }

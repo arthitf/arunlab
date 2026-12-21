@@ -9,8 +9,6 @@ CI รันไฟล์นี้ทุกครั้งที่ push / เป
 """
 from __future__ import annotations
 
-import io
-import json
 import re
 import subprocess
 import sys
@@ -326,11 +324,45 @@ def check_msix_identity():
                 fail(rule, f"{f} ไม่มี Identity {n}")
         if "CN=CA435B1F-1987-4413-8F57-38C5118F8BB5" not in t:
             fail(rule, f"{f} Publisher ไม่ตรงกับบัญชีผู้พัฒนา")
+    # สร้าง manifest จริงจากสคริปต์ แล้วตรวจว่าเป็น XML ถูกต้อง เลขรุ่น 4 ส่วน และมี runFullTrust
+    import importlib.util
+    import xml.etree.ElementTree as ET
+    ns = "{http://schemas.microsoft.com/appx/manifest/foundation/windows10}"
+    built = []
+    for f in want:
+        spec = importlib.util.spec_from_file_location(f"_msix_{len(built)}", ROOT / f)
+        mod = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(mod)
+        if hasattr(mod, "APPS"):
+            built += [(f"{f}:{k}", mod.manifest(a, mod.version(a["version_file"]))) for k, a in mod.APPS.items()]
+        else:
+            built.append((f, mod.manifest(mod.version())))
+    for name, xml in built:
+        try:
+            root = ET.fromstring(xml.encode("utf-8"))
+        except ET.ParseError as e:
+            fail(rule, f"{name} manifest ไม่ใช่ XML ที่ถูกต้อง: {e}")
+            continue
+        ver = root.find(f"{ns}Identity").get("Version", "")
+        if not re.fullmatch(r"\d+\.\d+\.\d+\.0", ver):
+            fail(rule, f"{name} Version = {ver} (Store ต้องการ 4 ส่วน และส่วนสุดท้ายเป็น 0)")
+        if "runFullTrust" not in xml:
+            fail(rule, f"{name} ไม่มี runFullTrust")
+
+
+def check_msix_payload_filter():
+    """ที่มา: MakeAppx error 0x8007007b เพราะมีไฟล์ชื่อ [Content_Types].xml ในเนื้อแพ็กเกจ (มาจาก python-docx)
+    สคริปต์ต้องลบไฟล์นี้ก่อนแพ็กทุกครั้ง"""
+    rule = "MSIX payload"
+    for f in ("tools/make_msix.py",):
+        t = read(f)
+        if "Content_Types" not in t or "rglob" not in t:
+            fail(rule, f"{f} ไม่ลบไฟล์ [Content_Types].xml ออกจากเนื้อแพ็กเกจแล้ว — MakeAppx จะพัง")
 
 
 CHECKS = [check_versions, check_site_in_sync, check_site_links, check_store_links, check_trademark, check_terms,
           check_personal_data, check_office_metadata, check_image_metadata, check_store_screenshots, check_python,
-          check_windows_console_output, check_workflows, check_msix_identity]
+          check_windows_console_output, check_workflows, check_msix_identity, check_msix_payload_filter]
 
 
 def main() -> int:

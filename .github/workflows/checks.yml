@@ -1,0 +1,21 @@
+# ตรวจ repo อัตโนมัติทุกครั้งที่ push / เปิด PR — กฎทั้งหมดอยู่ใน tools/check_repo.py
+# (แต่ละข้อมาจากความผิดพลาดที่เคยเกิดจริง ใช้เวลาไม่ถึง 1 นาที)
+name: Repo checks
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install
+        run: pip install "markdown==3.11" pillow pyflakes pyyaml  # markdown ตรึงรุ่นให้หน้าเว็บออกมาเหมือนในเครื่อง
+      - name: Run checks
+        run: python tools/check_repo.py
