@@ -218,9 +218,16 @@ def _body(check, out):
         check(not w.g3.isEnabled() and w.current_settings().group_by == "HCODE", "หน้าจอ: ตัวเลือกเสริม + เทียบสองรุ่น")
         w.chk_quality.setChecked(False)
         w.chk_group.setChecked(False)
+        overlap = []
+        w.resize(1100, 600)  # หน้าต่างเตี้ย: ภาพอธิบายต้องเลื่อนดู ไม่ใช่ข้อความทับภาพ
+        w.right_stack.setCurrentIndex(0)
+        app.processEvents()
         for how in ("inner", "full", "anti_a", "anti_b", "versions", "left"):
             w.set_how(how)
             app.processEvents()
+            if w.g_text.geometry().top() < w.g_canvas.geometry().bottom():
+                overlap.append(how)
+        check(not overlap, f"หน้าจอ: ภาพอธิบายไม่ซ้อนทับข้อความ {overlap or ''}")
         check(w.current_how() == "left" and w._result is None, "หน้าจอ: เปลี่ยนวิธีรวมแล้วต้องตรวจใหม่")
         for m in ("dark", "light"):
             w.set_theme(m)

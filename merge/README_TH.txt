@@ -26,6 +26,6 @@ Arunlab จับคู่ข้อมูล (Arunlab Merge)
 ตรวจสอบตัวเองหลังติดตั้ง (สำหรับผู้ดูแลระบบ):
   ตั้งตัวแปร ARUNLAB_MERGE_SELFTEST=<โฟลเดอร์> แล้วเปิดโปรแกรม จะได้ไฟล์ selftest.txt บรรทัดแรก PASS
 
-รุ่น 1.3.0 · พัฒนาโดย arthit.f
+รุ่น 1.3.1 · พัฒนาโดย arthit.f
 ใช้ Polars (MIT), fastexcel/calamine (MIT), XlsxWriter (BSD-2), RapidFuzz (MIT),
 cryptography (Apache-2.0/BSD), Qt for Python / PySide6 (LGPL-3.0)
