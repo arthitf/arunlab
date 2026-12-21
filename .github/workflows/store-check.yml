@@ -1,0 +1,27 @@
+name: Check Microsoft Store connection
+
+# กดรันเองที่แท็บ Actions หลังตั้ง Secrets ของ Partner Center เพื่อตรวจว่าเชื่อมต่อได้
+# (แค่อ่านรายชื่อแอป ไม่แก้ไขหรือส่งอะไรขึ้น Store)
+on:
+  workflow_dispatch:
+
+jobs:
+  check:
+    runs-on: windows-latest
+    steps:
+      - uses: microsoft/setup-msstore-cli@v1
+      - name: List apps in Partner Center
+        shell: pwsh
+        env:
+          TENANT: ${{ secrets.PARTNER_CENTER_TENANT_ID }}
+          SELLER: ${{ secrets.PARTNER_CENTER_SELLER_ID }}
+          CLIENT: ${{ secrets.PARTNER_CENTER_CLIENT_ID }}
+          SECRET: ${{ secrets.PARTNER_CENTER_CLIENT_SECRET }}
+        run: |
+          foreach ($n in 'TENANT','SELLER','CLIENT','SECRET') {
+            if (-not (Get-Item "env:$n").Value) { Write-Host "::error::Secret PARTNER_CENTER_* for $n is missing"; exit 1 }
+          }
+          msstore reconfigure --tenantId $env:TENANT --sellerId $env:SELLER --clientId $env:CLIENT --clientSecret $env:SECRET
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          msstore apps list
+          if ($LASTEXITCODE -ne 0) { exit 1 }

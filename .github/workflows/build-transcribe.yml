@@ -156,6 +156,8 @@ jobs:
     # ลิงก์ดาวน์โหลดในหน้าเว็บ (docs/index.html) อ่านจาก Release ล่าสุดของแต่ละโปรแกรม
     if: startsWith(github.ref, 'refs/tags/transcribe-v') || github.ref == 'refs/heads/main'
     needs: [windows, mac-apple-silicon, linux]
+    outputs:
+      created: ${{ steps.pub.outputs.created }}
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -169,6 +171,7 @@ jobs:
           path: out
           merge-multiple: true
       - name: Publish release
+        id: pub
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -198,3 +201,46 @@ jobs:
               --title "Arunlab ถอดเสียง $V" \
               --notes "ดาวน์โหลดไฟล์ตามระบบของเครื่องด้านล่าง · คู่มือ: https://arthitf.github.io/arunlab/"
           fi
+          echo "created=true" >> "$GITHUB_OUTPUT"
+
+  store:
+    # ส่งไฟล์ MSIX ของรุ่นใหม่ขึ้น Microsoft Store ให้เอง (ทำเฉพาะเมื่อเพิ่งออก Release ใหม่)
+    # ต้องตั้ง Secrets: PARTNER_CENTER_TENANT_ID, PARTNER_CENTER_SELLER_ID, PARTNER_CENTER_CLIENT_ID, PARTNER_CENTER_CLIENT_SECRET
+    # ค่าเริ่มต้นสร้างรอบอัปเดตแบบร่าง (ไปกดส่งตรวจเองใน Partner Center)
+    # ถ้าตั้ง Variable STORE_AUTO_SUBMIT = true จะส่งตรวจให้เลย
+    needs: release
+    if: needs.release.outputs.created == 'true'
+    runs-on: windows-latest
+    env:
+      HAS_STORE_SECRETS: ${{ secrets.PARTNER_CENTER_CLIENT_SECRET != '' }}
+    steps:
+      - name: Check Store credentials
+        if: env.HAS_STORE_SECRETS != 'true'
+        run: echo "::notice::Partner Center secrets are not set - skipping Microsoft Store upload"
+      - uses: actions/download-artifact@v4
+        if: env.HAS_STORE_SECRETS == 'true'
+        with:
+          name: ArunlabTranscribe_msix_store
+          path: msix
+      - uses: microsoft/setup-msstore-cli@v1
+        if: env.HAS_STORE_SECRETS == 'true'
+      - name: Publish to Microsoft Store (Arunlab Transcribe)
+        if: env.HAS_STORE_SECRETS == 'true'
+        shell: pwsh
+        env:
+          TENANT: ${{ secrets.PARTNER_CENTER_TENANT_ID }}
+          SELLER: ${{ secrets.PARTNER_CENTER_SELLER_ID }}
+          CLIENT: ${{ secrets.PARTNER_CENTER_CLIENT_ID }}
+          SECRET: ${{ secrets.PARTNER_CENTER_CLIENT_SECRET }}
+          AUTO: ${{ vars.STORE_AUTO_SUBMIT }}
+        run: |
+          msstore reconfigure --tenantId $env:TENANT --sellerId $env:SELLER --clientId $env:CLIENT --clientSecret $env:SECRET
+          $msix = (Get-ChildItem msix\*_x64.msix).FullName
+          Write-Host "Package: $msix"
+          if ($env:AUTO -eq 'true') {
+            msstore publish $msix -id 9NR1QRKDP043
+          } else {
+            msstore publish $msix -id 9NR1QRKDP043 --noCommit
+            Write-Host "::notice::Draft Store submission created - open Partner Center and click Submit for certification"
+          }
+          if ($LASTEXITCODE -ne 0) { exit 1 }
