@@ -384,17 +384,25 @@ def auto_orient(eng, img: Image.Image, r0: dict | None = None):
     s0, m0, v0 = _orient_stats(r0)
     if not r0.get("lines") or (m0 >= 0.8 and v0 < 0.5):
         return 0, img, r0
-    tries = (90, 270) if v0 >= 0.5 else (180,)
-    best = (s0, m0, 0, img, r0)
-    for deg in tries:
-        im = _rotated(img, deg)
-        r = eng.read(im)
-        s, m, _v = _orient_stats(r)
-        if s > best[0]:
-            best = (s, m, deg, im, r)
-    s, m, deg, im, r = best
-    if deg and s >= 1.25 * max(s0, 1e-6) and m >= m0 + 0.05:
-        return deg, im, r
+    if v0 >= 0.5:
+        # ตะแคง: บรรทัดส่วนใหญ่เป็นกล่องแนวตั้ง (โมเดลบางตัวอ่านกล่องแนวตั้งได้ด้วยการหมุนเอง แต่ตำแหน่ง/ตาราง/PDF
+        # ยังผิดทิศ) — เลือก 90 หรือ 270 ที่บรรทัดกลับเป็นแนวนอนและอ่านได้ดีกว่า
+        best = None
+        for deg in (90, 270):
+            im = _rotated(img, deg)
+            r = eng.read(im)
+            s, m, v = _orient_stats(r)
+            if v < 0.5 and (best is None or s > best[0]):
+                best = (s, m, deg, im, r)
+        if best and best[0] >= 0.9 * s0:
+            return best[2], best[3], best[4]
+        return 0, img, r0
+    # กลับหัว: บรรทัดแนวนอนแต่อ่านได้ไม่ดี ลองหมุน 180 องศา ใช้เมื่ออ่านได้ดีขึ้นชัดเจน
+    im = _rotated(img, 180)
+    r = eng.read(im)
+    s, m, _v = _orient_stats(r)
+    if s >= 1.25 * max(s0, 1e-6) and m >= m0 + 0.05:
+        return 180, im, r
     return 0, img, r0
 
 

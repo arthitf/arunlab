@@ -764,7 +764,8 @@ def selftest(out_path: str) -> int:
             hit = got == deg and "ทดสอบ" in rr["text"].replace(" ", "")
             ok &= hit
             confs = [round(ln["confidence"], 2) for ln in rr["lines"]]
-            report.append(f"{'OK ' if hit else 'MISS'} auto-rotate {deg} -> {got} conf={confs}")
+            st0 = [round(x, 2) for x in ocr_core._orient_stats(eng.read(img.rotate(deg, expand=True)))]
+            report.append(f"{'OK ' if hit else 'MISS'} auto-rotate {deg} -> {got} conf={confs} before={st0}")
         md = ocr_core.model_dir()
         files = {f: (md / f).exists() for f in ("rec2.onnx", "judge9.onnx", "dewarp/dewarp_mask.onnx",
                                                  "dewarp/inference.onnx")}
