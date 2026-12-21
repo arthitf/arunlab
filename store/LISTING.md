@@ -18,7 +18,7 @@ Arunlab OCR แปลงไฟล์ PDF และรูปภาพเอกส
 
 ไม่มีโฆษณา ไม่ต้องสมัครสมาชิก ไม่เก็บข้อมูลผู้ใช้ หน้าจอเป็นภาษาไทย
 
-**What's new TH:** ส่งขึ้น Microsoft Store ครั้งแรก · ภาพบนจอความละเอียดสูงคมชัดขึ้น
+**What's new TH:** ส่งขึ้น Microsoft Store ครั้งแรก · หมุนหน้าที่กลับหัว/ตะแคงให้ตรงอัตโนมัติ · เน้นสีบรรทัดที่ไม่แน่ใจในไฟล์ Word
 
 **Short description EN:** Turn Thai PDFs and scanned images into editable text. Export to Word, Excel or searchable PDF. Works fully offline — your documents never leave your computer.
 
@@ -31,7 +31,7 @@ Built-in PDF tools let you merge and split files, add watermarks and page number
 
 No ads, no account, no data collection. The user interface is in Thai.
 
-**What's new EN:** First Microsoft Store release. Sharper display on high-DPI screens.
+**What's new EN:** First Microsoft Store release. Upside-down and sideways pages are turned upright automatically. Optional yellow highlight in Word for lines that need checking.
 
 **Additional license terms:** (เว้นว่าง — โมเดลทั้งหมดเป็น Apache-2.0 / CC BY-SA 4.0 รายละเอียดในเมนูเกี่ยวกับโปรแกรมและคู่มือ)
 

@@ -342,6 +342,70 @@ def text_layer_ok(text: str) -> bool:
     return True
 
 
+# ---------------------------------------------------------------- หมุนหน้าอัตโนมัติ
+LOW_CONF = 0.9       # บรรทัดที่ความมั่นใจต่ำกว่านี้ = ควรตรวจ (ใช้ทั้งสรุปผลและการเน้นสีใน Word)
+_AUTO_ROTATE = True  # หน้าที่กลับหัว/ตะแคง หมุนให้ตรงก่อนอ่าน
+
+
+def set_auto_rotate(on: bool):
+    global _AUTO_ROTATE
+    _AUTO_ROTATE = bool(on)
+
+
+def _orient_stats(r: dict) -> tuple[float, float, float]:
+    """(คะแนน, ความมั่นใจเฉลี่ยถ่วงตามความยาว, สัดส่วนกล่องแนวตั้ง) ของผลอ่าน 1 ครั้ง"""
+    score = chars = vert = long_chars = 0.0
+    for ln in r.get("lines") or []:
+        t = (ln.get("text") or "").strip()
+        if not t:
+            continue
+        c = float(ln.get("confidence", 0))
+        chars += len(t)
+        score += c * c * len(t)
+        if len(t) >= 3:  # ตัวเลขสั้น ๆ ในตาราง (เช่น "11") กล่องสูงกว่ากว้างได้ ไม่นับ
+            xs = [q[0] for q in ln["box"]]
+            ys = [q[1] for q in ln["box"]]
+            long_chars += len(t)
+            vert += len(t) * (max(ys) - min(ys) > 1.3 * (max(xs) - min(xs)))
+    return score, (score / chars if chars else 0.0), (vert / long_chars if long_chars else 0.0)
+
+
+def _rotated(img: Image.Image, deg: int) -> Image.Image:
+    """หมุนภาพตามเข็มนาฬิกา deg องศา (90/180/270)"""
+    return img.rotate(-deg, expand=True) if deg else img
+
+
+def auto_orient(eng, img: Image.Image, r0: dict | None = None):
+    """ถ้าหน้าดูเหมือนกลับหัวหรือตะแคง ลองหมุนแล้วเลือกแบบที่อ่านได้ดีที่สุด
+    คืน (องศาที่หมุนตามเข็มนาฬิกา, ภาพที่หมุนแล้ว, ผลอ่านของภาพนั้น)
+    หน้าปกติอ่านครั้งเดียว (r0) ไม่เสียเวลาเพิ่ม — ลองหมุนเฉพาะหน้าที่ผลอ่านน่าสงสัย"""
+    if r0 is None:
+        r0 = eng.read(img)
+    s0, m0, v0 = _orient_stats(r0)
+    if not r0.get("lines") or (m0 >= 0.8 and v0 < 0.5):
+        return 0, img, r0
+    if v0 >= 0.5:
+        # ตะแคง: บรรทัดส่วนใหญ่เป็นกล่องแนวตั้ง (โมเดลบางตัวอ่านกล่องแนวตั้งได้ด้วยการหมุนเอง แต่ตำแหน่ง/ตาราง/PDF
+        # ยังผิดทิศ) — เลือก 90 หรือ 270 ที่บรรทัดกลับเป็นแนวนอนและอ่านได้ดีกว่า
+        best = None
+        for deg in (90, 270):
+            im = _rotated(img, deg)
+            r = eng.read(im)
+            s, m, v = _orient_stats(r)
+            if v < 0.5 and (best is None or s > best[0]):
+                best = (s, m, deg, im, r)
+        if best and best[0] >= 0.9 * s0:
+            return best[2], best[3], best[4]
+        return 0, img, r0
+    # กลับหัว: บรรทัดแนวนอนแต่อ่านได้ไม่ดี ลองหมุน 180 องศา ใช้เมื่ออ่านได้ดีขึ้นชัดเจน
+    im = _rotated(img, 180)
+    r = eng.read(im)
+    s, m, _v = _orient_stats(r)
+    if s >= 1.25 * max(s0, 1e-6) and m >= m0 + 0.05:
+        return 180, im, r
+    return 0, img, r0
+
+
 def ocr_page(job: dict) -> dict:
     """ประมวลผล 1 หน้า (รันใน worker process)"""
     path, idx = job["path"], job["index"]
@@ -368,7 +432,24 @@ def ocr_page(job: dict) -> dict:
             res["dpi"] = dpi
             res["size"] = img.size
         with _LOCK:
-            r, img = _read(_engine(job.get("lang", "th")), img, allow_dewarp=job["kind"] != "pdf", res=res)
+            eng = _engine(job.get("lang", "th"))
+            allow_dw = job["kind"] != "pdf"
+            r = None
+            if job.get("auto_rotate", _AUTO_ROTATE):
+                dw = getattr(eng, "dewarper", None)
+                eng.dewarper = None  # ตรวจทิศหน้าจากภาพเดิม (ยังไม่คลี่)
+                try:
+                    deg, img, r = auto_orient(eng, img)
+                finally:
+                    if dw is not None:
+                        eng.dewarper = dw
+                if deg:
+                    res["rotate"] = deg
+                    res["size"] = img.size
+                if dw is not None and allow_dw:
+                    r = None  # เปิดแก้ภาพงอ: อ่านใหม่จากภาพที่หมุนแล้วหลังคลี่ภาพ
+            if r is None:
+                r, img = _read(eng, img, allow_dewarp=allow_dw, res=res)
         res["text"] = r.get("text", "")
         res["lines"] = [{"text": ln["text"], "confidence": float(ln.get("confidence", 0)),
                          "box": ln["box"]} for ln in r.get("lines", []) if ln.get("text")]
@@ -509,13 +590,18 @@ def build_searchable_doc(src: Path, kind: str, pages: list[dict], fontfile: str)
                 scale = new.rect.width / pix.width
                 del new, old
                 doc.delete_page(idx + 1)
+                if pr.get("rotate"):  # สเกลเท่าเดิม (ภาพที่หมุนกับภาพเดิมใช้ dpi เดียวกัน)
+                    doc[idx].set_rotation(pr["rotate"] % 360)
                 _add_text_layer(doc[idx], pr["lines"], scale, font, fontname, fontfile)
                 continue
+            if pr.get("rotate"):  # หน้าที่กลับหัว/ตะแคง: หมุนหน้าให้ตรง (ภาพเดิมไม่เปลี่ยน) แล้ววางข้อความตามภาพที่ตรงแล้ว
+                doc[idx].set_rotation((doc[idx].rotation + pr["rotate"]) % 360)
             _add_text_layer(doc[idx], pr["lines"], 72.0 / pr["dpi"], font, fontname, fontfile)
     else:
         doc = pymupdf.open()
         for pr in pages:
             img, dpi = _load_image_frame(str(src), pr["index"])
+            img = _rotated(img, pr.get("rotate", 0))
             if pr.get("dewarped_jpg"):  # ใช้ภาพที่คลี่แล้ว ให้ชั้นข้อความตรงกับภาพ
                 img = Image.open(io.BytesIO(pr["dewarped_jpg"])).convert("RGB")
             w, h = img.size
@@ -574,12 +660,35 @@ def write_txt(pages: list[dict], out: Path):
     out.write_text("\n\n".join(parts) + "\n", encoding="utf-8-sig")
 
 
-def write_docx(title: str, pages: list[dict], out: Path):
+_MARK_LOW = False  # เน้นสีเหลืองในไฟล์ Word ตรงบรรทัดที่ความมั่นใจต่ำ (ควรตรวจ)
+
+
+def set_mark_low(on: bool):
+    global _MARK_LOW
+    _MARK_LOW = bool(on)
+
+
+def low_spans(text: str, lows: list[str]) -> list[tuple[int, int]]:
+    """ตำแหน่ง (เริ่ม, จบ) ของข้อความบรรทัดที่ควรตรวจที่พบใน text ไม่ซ้อนกัน"""
+    if not text or not lows:
+        return []
+    pat = re.compile("|".join(re.escape(t) for t in sorted(set(lows), key=len, reverse=True)))
+    return [(m.start(), m.end()) for m in pat.finditer(text)]
+
+
+def _page_lows(pr: dict) -> list[str]:
+    return [t for t in ((ln.get("text") or "").strip() for ln in pr.get("lines") or []
+                        if float(ln.get("confidence", 1)) < LOW_CONF) if len(t) >= 2]
+
+
+def write_docx(title: str, pages: list[dict], out: Path, mark: bool | None = None):
     from docx import Document
     from docx.enum.section import WD_ORIENT  # noqa: F401
     from docx.oxml.ns import qn
     from docx.shared import Cm, Pt
 
+    from docx.enum.text import WD_COLOR_INDEX
+    mark = _MARK_LOW if mark is None else mark
     FONT = "TH Sarabun New"
     doc = Document()
     sec = doc.sections[0]
@@ -609,6 +718,26 @@ def write_docx(title: str, pages: list[dict], out: Path):
             rpr.append(lang)
         lang.set(qn("w:bidi"), "th-TH")  # ข้อความไทย: Word ตัดบรรทัด/ตรวจคำสะกดตามภาษาไทย
 
+    def add_text(par, text, lows, size=None, bold=False):
+        """ใส่ข้อความลงย่อหน้า ส่วนที่อยู่ในบรรทัดที่ควรตรวจระบายสีเหลือง"""
+        text = _xml(text)
+        pos, n_marked = 0, 0
+        for a, b in (low_spans(text, lows) if mark else []):
+            if a > pos:
+                r = par.add_run(text[pos:a])
+                r.bold = bold or None
+                size and set_font(r, size)
+            r = par.add_run(text[a:b])
+            r.font.highlight_color = WD_COLOR_INDEX.YELLOW
+            r.bold = bold or None
+            size and set_font(r, size)
+            pos, n_marked = b, n_marked + 1
+        if pos < len(text) or not text:
+            r = par.add_run(text[pos:])
+            r.bold = bold or None
+            size and set_font(r, size)
+        return n_marked
+
     normal = doc.styles["Normal"]
     set_font(normal, 16)
     normal.paragraph_format.space_after = Pt(0)
@@ -619,7 +748,15 @@ def write_docx(title: str, pages: list[dict], out: Path):
     r.bold = True
     set_font(r, 18)
 
+    n_marked = 0
+    if mark and any(_page_lows(pr) for pr in pages):
+        note = doc.add_paragraph()
+        r = note.add_run("ข้อความที่ระบายสีเหลือง = บรรทัดที่โปรแกรมไม่แน่ใจ ควรตรวจกับต้นฉบับ "
+                         "(ลบสีได้ที่ หน้าแรก → สีเน้นข้อความ → ไม่มีสี)")
+        r.italic = True
+        set_font(r, 14)
     for i, pr in enumerate(pages):
+        lows = _page_lows(pr) if mark else []
         if i:
             doc.add_page_break()
         hp = doc.add_paragraph()
@@ -629,7 +766,7 @@ def write_docx(title: str, pages: list[dict], out: Path):
         if pr.get("blocks"):
             for b in pr["blocks"]:
                 if b["type"] == "text":
-                    doc.add_paragraph(_xml(b["text"]))
+                    n_marked += add_text(doc.add_paragraph(), b["text"], lows)
                     continue
                 rows = [r for r in b.get("rows") or [] if r]
                 if not rows:
@@ -640,15 +777,12 @@ def write_docx(title: str, pages: list[dict], out: Path):
                 for ri, row in enumerate(rows):
                     for ci in range(ncol):
                         cell = tbl.cell(ri, ci)
-                        cell.text = _xml(row[ci]) if ci < len(row) else ""
-                        for para in cell.paragraphs:
-                            for run in para.runs:
-                                set_font(run, 14)
-                                run.bold = ri == 0
+                        n_marked += add_text(cell.paragraphs[0], row[ci] if ci < len(row) else "", lows,
+                                             size=14, bold=ri == 0)
                 doc.add_paragraph("")
         else:
             for line in (pr.get("text") or "").strip().split("\n"):
-                doc.add_paragraph(_xml(line))
+                n_marked += add_text(doc.add_paragraph(), line, lows)
     # ต้นแบบของ python-docx ติดวันที่ปี 2013 และผู้เขียน "python-docx" มาด้วย
     # Explorer เอาวันที่นี้ไปแสดง ทำให้ไฟล์ Word ไปอยู่ท้ายรายการเวลาเรียงตามวันที่
     import datetime as _dt
@@ -661,6 +795,7 @@ def write_docx(title: str, pages: list[dict], out: Path):
     cp.title = _xml(title)[:250]
     cp.revision = 1
     doc.save(out)
+    return n_marked
 
 
 def _to_number(s: str):
@@ -823,7 +958,7 @@ def run_batch(files: list[Path], out_mode: str, out_dir: Path | None, formats: s
               log=print, progress=lambda done, total: None, stop_flag=lambda: False,
               engine_factory=None, on_result=None, find_tables: bool = True,
               combine: bool = False, combine_name: str = "", lang: str = "th",
-              fix_spaces_on: bool = True):
+              fix_spaces_on: bool = True, auto_rotate: bool | None = None):
     """
     on_result(src_path, pages): เรียกทุกครั้งที่อ่านจบ 1 ไฟล์ (ใช้แสดงข้อความในหน้าต่าง)
     formats ว่างได้ = อ่านอย่างเดียว ไม่บันทึกไฟล์
@@ -851,6 +986,7 @@ def run_batch(files: list[Path], out_mode: str, out_dir: Path | None, formats: s
         for i in range(n):
             jobs.append({"file_id": fid, "path": str(f), "kind": kind, "index": i,
                          "dpi": dpi, "use_text_layer": use_text_layer, "lang": lang,
+                         "auto_rotate": _AUTO_ROTATE if auto_rotate is None else bool(auto_rotate),
                          "tables": find_tables or "xlsx" in formats})
     total = len(jobs)
     if not total:
@@ -878,7 +1014,10 @@ def run_batch(files: list[Path], out_mode: str, out_dir: Path | None, formats: s
         for p in errs:
             log(f"  ✗ {src.name} หน้า {p['index'] + 1}: {p['error']}")
         confs = [ln["confidence"] for p in pages for ln in p["lines"]]
-        low = sum(c < 0.9 for c in confs)
+        low = sum(c < LOW_CONF for c in confs)
+        n_rot = sum(1 for p in pages if p.get("rotate"))
+        if n_rot:
+            log(f"  ↻ {src.name}: หมุนหน้าที่กลับหัว/ตะแคงให้ตรง {n_rot} หน้า")
         n_text = sum(p["source"] == "text" for p in pages)
         note = f", ใช้ข้อความเดิมใน PDF {n_text} หน้า" if n_text else ""
         if m.get("fixed"):
