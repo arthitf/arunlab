@@ -19,21 +19,21 @@ import markdown
 ROOT = Path(__file__).resolve().parent.parent
 OUT = ROOT / "docs"
 REPO = "arthitf/arunlab"
-STORE = "https://apps.microsoft.com/detail/9NL2BDWVLC0W"
+STORE = "https://apps.microsoft.com/detail/"
 
 APPS = [
     dict(slug="merge", md=ROOT / "merge" / "docs" / "MANUAL_TH.md", img=ROOT / "merge" / "docs" / "images",
          icon=ROOT / "merge" / "assets" / "app_icon.png", name="Arunlab จับคู่ข้อมูล", pre="merge-v", stem="ArunlabMerge",
-         store=True, cover="banner.png",
+         store="9NL2BDWVLC0W", cover="banner.png",
          lead="จับคู่และรวมข้อมูลจากไฟล์ Excel หรือ CSV สองไฟล์ ปรับ key ให้ตรงกันอัตโนมัติ ใช้แทน VLOOKUP เทียบไฟล์สองรุ่น และตรวจเลขที่น่าจะพิมพ์ผิด",
          desc="จับคู่และรวมข้อมูล Excel / CSV สองไฟล์ ปรับ key ให้ตรงกันอัตโนมัติ ใช้แทน VLOOKUP เทียบไฟล์สองรุ่น ตรวจเลขที่น่าจะพิมพ์ผิด"),
     dict(slug="ocr", md=ROOT / "manual" / "MANUAL_TH.md", img=ROOT / "manual" / "images",
-         icon=ROOT / "app_icon.png", name="Arunlab OCR", pre="ocr-v", stem="ArunlabOCR", store=False, cover="main.png",
+         icon=ROOT / "app_icon.png", name="Arunlab OCR", pre="ocr-v", stem="ArunlabOCR", store="9NMNVVN8QCGR", cover="main.png",
          lead="แปลง PDF และรูปสแกนเป็นข้อความภาษาไทย ส่งออก Word / Excel / PDF ค้นหาได้ พร้อมเครื่องมือ PDF",
          desc="แปลง PDF และรูปสแกนเป็นข้อความภาษาไทย ส่งออก Word / Excel พร้อมเครื่องมือ PDF"),
     dict(slug="transcribe", md=ROOT / "transcribe" / "docs" / "MANUAL_TH.md", img=ROOT / "transcribe" / "docs" / "images",
          icon=ROOT / "transcribe" / "assets" / "app_icon.png", name="Arunlab ถอดเสียง", pre="transcribe-v",
-         stem="ArunlabTranscribe", store=False, cover="result.png",
+         stem="ArunlabTranscribe", store="9NR1QRKDP043", cover="result.png",
          lead="ถอดเสียงภาษาไทยจากไฟล์เสียงและวิดีโอ บอกจุดที่ไม่แน่ใจ กดฟังแล้วแก้ได้ทันที ได้ Word / txt / ซับไตเติล srt vtt",
          desc="ถอดเสียงภาษาไทยจากไฟล์เสียงและวิดีโอ บอกจุดที่ไม่แน่ใจ กดฟังแล้วแก้ได้ทันที เป็น Word / txt / srt / vtt"),
 ]
@@ -116,8 +116,8 @@ def build(app):
     slug, name = app["slug"], app["name"]
     url = f"https://arthitf.github.io/arunlab/{slug}/"
     rel = f"https://github.com/{REPO}/releases"
-    store = f'<a class="main" href="{STORE}">Microsoft Store (Windows)</a>' if app["store"] else ""
-    first = (f'<a class="main" href="{STORE}">Microsoft Store (Windows)</a><a href="{rel}">ดาวน์โหลดไฟล์ทุกระบบ</a>'
+    store = f'<a class="main" href="{STORE}{app['store']}">Microsoft Store (Windows)</a>' if app["store"] else ""
+    first = (f'<a class="main" href="{STORE}{app['store']}">Microsoft Store (Windows)</a><a href="{rel}">ดาวน์โหลดไฟล์ทุกระบบ</a>'
              if app["store"] else f'<a class="main" href="{rel}">ดาวน์โหลด</a>')
     note = ("Windows ติดตั้งจาก Microsoft Store ได้เลย หรือโหลดตัวติดตั้งเอง" if app["store"] else "Windows ใช้ตัวติดตั้ง")
     others = "".join(

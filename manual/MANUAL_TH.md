@@ -18,7 +18,7 @@ Arunlab OCR แปลงเอกสารสแกน PDF และรูปภ
 
 ## 2. การติดตั้ง
 
-ดาวน์โหลดได้จากหน้าเว็บ [arthitf.github.io/arunlab](https://arthitf.github.io/arunlab/) ไม่ต้องติดตั้ง Python หรือโปรแกรมอื่นเพิ่ม
+ดาวน์โหลดได้จากหน้าเว็บ [arthitf.github.io/arunlab](https://arthitf.github.io/arunlab/) หรือติดตั้งจาก [Microsoft Store](https://apps.microsoft.com/detail/9NMNVVN8QCGR) (Windows ติดตั้งง่ายสุด ไม่มีหน้าจอเตือน และอัปเดตให้เอง) ไม่ต้องติดตั้ง Python หรือโปรแกรมอื่นเพิ่ม
 
 | ระบบ | ไฟล์ | วิธีติดตั้ง |
 | --- | --- | --- |
