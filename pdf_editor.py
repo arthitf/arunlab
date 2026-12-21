@@ -793,7 +793,7 @@ class EditorTab:
         f.pack(fill="both", expand=True)
         ttk.Label(f, text="ค้นหาแล้ววางกล่องคาดดำให้อัตโนมัติ (ตรวจและแก้ได้ก่อนบันทึก)").pack(anchor="w", pady=(0, 8))
         v_id, v_ph = tk.BooleanVar(value=True), tk.BooleanVar(value=True)
-        ttk.Checkbutton(f, text="เลขบัตรประชาชน 13 หลัก (ตรวจเลขถูกต้องตามหลักตรวจสอบ)", variable=v_id).pack(anchor="w")
+        ttk.Checkbutton(f, text="เลขเฉพาะ 13 หลัก (ตรวจเลขถูกต้องตามหลักตรวจสอบ)", variable=v_id).pack(anchor="w")
         ttk.Checkbutton(f, text="เบอร์โทรศัพท์", variable=v_ph).pack(anchor="w")
         ttk.Label(f, text="คำอื่น ๆ เช่น ชื่อ-นามสกุล, HN (คั่นด้วยเครื่องหมาย ,)").pack(anchor="w", pady=(8, 2))
         v_kw = tk.StringVar()

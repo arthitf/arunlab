@@ -2,7 +2,7 @@
 """
 งานแก้ไข PDF (ไม่มีส่วนหน้าจอ)
 - บันทึกสิ่งที่ผู้ใช้วางบนหน้า: ข้อความไทย, กล่องขาว, ไฮไลต์, คาดดำ (ลบข้อมูลจริง)
-- หาข้อมูลส่วนบุคคล: เลขบัตรประชาชน (ตรวจ checksum), เบอร์โทร, คำที่กำหนดเอง
+- หาข้อมูลส่วนบุคคล: เลขเฉพาะ 13 หลัก (ตรวจ checksum), เบอร์โทร, คำที่กำหนดเอง
 - รวมไฟล์, แยกหน้า, บีบอัด
 พิกัดของทุกอย่างเป็นหน่วย pt ตาม "หน้าที่มองเห็น" (หลังหมุนแล้ว) เหมือนที่แสดงบนจอ
 """
@@ -357,7 +357,7 @@ def find_pii(text: str, kinds: set[str], keywords: list[str] | None = None) -> l
     if "id" in kinds:
         for m in ID_RE.finditer(text):
             if thai_id_valid(re.sub(r"\D", "", m.group(1))):
-                found.append((m.start(1), m.end(1), "เลขบัตรประชาชน"))
+                found.append((m.start(1), m.end(1), "เลขเฉพาะ"))
     if "phone" in kinds:
         for m in PHONE_RE.finditer(text):
             if not any(a <= m.start(1) < b for a, b, _ in found):

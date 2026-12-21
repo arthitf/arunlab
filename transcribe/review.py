@@ -647,7 +647,8 @@ class ReviewWindow(ctk.CTkToplevel):
             try:
                 x = core.read_clip(self.res.path, start, end, SR)
             except Exception as e:  # noqa: BLE001
-                self.after(0, lambda: self.lbl_status.configure(text=f"อ่านเสียงไม่ได้: {e}", text_color=ERR))
+                msg = f"อ่านเสียงไม่ได้: {e}"  # e ถูกลบหลังจบ except จึงต้องเก็บข้อความไว้ก่อน
+                self.after(0, lambda: self.lbl_status.configure(text=msg, text_color=ERR))
                 return
             if seq != self._play_seq:
                 return
