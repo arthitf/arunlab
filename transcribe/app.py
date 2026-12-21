@@ -14,7 +14,8 @@ import traceback
 from pathlib import Path
 
 APP = "Arunlab ถอดเสียง"
-VERSION = "1.3.0"
+MANUAL_URL = "https://arthitf.github.io/arunlab/transcribe/"
+VERSION = "1.3.1"
 IS_WIN, IS_MAC = sys.platform == "win32", sys.platform == "darwin"
 
 # สี (โหมดสว่าง, โหมดมืด)
@@ -165,7 +166,13 @@ def main():
                                                unselected_hover_color=BORDER, selected_color=("#BFE9E3", "#115E59"),
                                                selected_hover_color=("#A7DFD7", "#134E4A"), text_color=TEXT)
             self.mode.set("ตามระบบ")
-            self.mode.grid(row=0, column=2, rowspan=2, padx=20)
+            self.mode.grid(row=0, column=3, rowspan=2, padx=(8, 20))
+            import webbrowser
+            self.btn_manual = ctk.CTkButton(head, text="คู่มือ", width=60, height=28, font=F["s"],
+                                            fg_color="transparent", text_color=ACCENT, hover_color=CARD2,
+                                            command=lambda: webbrowser.open(MANUAL_URL))
+            self.btn_manual.grid(row=0, column=2, rowspan=2)
+            self.bind_all("<F1>", lambda e: webbrowser.open(MANUAL_URL))
 
             # ---------- ซ้าย
             left = ctk.CTkFrame(self, fg_color="transparent")

@@ -16,6 +16,8 @@ from PySide6.QtWidgets import (QAbstractItemView, QApplication, QButtonGroup, QC
                                QTextBrowser, QToolButton, QVBoxLayout, QWidget)
 
 from . import APP_NAME, APP_NAME_TH, CREDIT, __version__
+
+MANUAL_URL = "https://arthitf.github.io/arunlab/merge/"
 from . import engine as E
 from . import theme as T
 from .protect import METHODS as PROTECT_METHODS, ProtectSpec
@@ -827,7 +829,7 @@ class MainWindow(QMainWindow):
                          ("F5", lambda: self.check()), ("Ctrl+Return", lambda: self.check()),
                          ("Ctrl+S", lambda: self.save("xlsx")), ("Ctrl+Shift+S", lambda: self.save("csv")),
                          ("Ctrl+T", self.save_template), ("Ctrl+Shift+T", self.open_template),
-                         ("F1", self.help), ("Escape", self.cancel_work)):
+                         ("F1", self.open_manual), ("Escape", self.cancel_work)):
             QShortcut(QKeySequence(keys), self, activated=fn)
 
     def eventFilter(self, obj, ev):
@@ -885,9 +887,10 @@ class MainWindow(QMainWindow):
         tools = QMenu(self)
         tools.addAction("ถอดรหัสไฟล์…", self.decrypt_dialog)
         tools.addSeparator()
+        tools.addAction("ภาพอธิบายวิธีรวม 6 แบบ (ในโปรแกรม)", self.help)
         tools.addAction("ปุ่มลัดบนคีย์บอร์ด", self.show_shortcuts)
         tools.addAction("เกี่ยวกับโปรแกรม", self.about)
-        for txt, fn, menu in (("แม่แบบ", None, self.tpl_menu), ("เครื่องมือ", None, tools), ("คู่มือ", self.help, None)):
+        for txt, fn, menu in (("แม่แบบ", None, self.tpl_menu), ("เครื่องมือ", None, tools), ("คู่มือ", self.open_manual, None)):
             b = QPushButton(txt + (" ▾" if menu else ""))
             b.setObjectName("Link")
             b.setCursor(Qt.PointingHandCursor)
@@ -1844,6 +1847,13 @@ class MainWindow(QMainWindow):
 
     def help(self):
         HelpDialog(self).exec()
+
+    def open_manual(self):
+        """เปิดคู่มือฉบับเต็มบนเว็บ (มีรูปประกอบและอัปเดตตามรุ่นล่าสุด)"""
+        from PySide6.QtCore import QUrl
+        from PySide6.QtGui import QDesktopServices
+        if not QDesktopServices.openUrl(QUrl(MANUAL_URL)):
+            self.help()  # เปิดเบราว์เซอร์ไม่ได้ ใช้คู่มือในโปรแกรมแทน
 
     def about(self):
         QMessageBox.about(self, "เกี่ยวกับ",

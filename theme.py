@@ -174,6 +174,7 @@ def _style(root):
     st.configure("Head.TFrame", background=c["CARD"])
     st.configure("Head.TLabel", background=c["CARD"], foreground=c["TEXT"], font=F["title"])
     st.configure("HeadSub.TLabel", background=c["CARD"], foreground=c["MUTED"], font=F["sub"])
+    st.configure("HeadLink.TLabel", background=c["CARD"], foreground=c["ACCENT"], font=(F["sub"][0], 10, "underline"))
     st.configure("Foot.TFrame", background=c["BG"])
     st.configure("Foot.TLabel", background=c["BG"], foreground=c["MUTED"], font=F["sub"])
     st.configure("TFrame", background=c["CARD"])
@@ -310,8 +311,8 @@ def _walk(w):
             _muted_labels.remove(lab)
 
 
-def header(root, title: str, subtitle: str, icon_path: Path | None, on_mode=None):
-    """แถบหัวโปรแกรม: ไอคอน ชื่อ คำอธิบาย และปุ่มสลับธีม"""
+def header(root, title: str, subtitle: str, icon_path: Path | None, on_mode=None, manual_url: str | None = None):
+    """แถบหัวโปรแกรม: ไอคอน ชื่อ คำอธิบาย ลิงก์คู่มือ (เปิดหน้าเว็บ) และปุ่มสลับธีม"""
     import tkinter as tk
     from tkinter import ttk
     head = ttk.Frame(root, style="Head.TFrame", padding=(16, 8))
@@ -327,8 +328,15 @@ def header(root, title: str, subtitle: str, icon_path: Path | None, on_mode=None
         pass
     ttk.Label(head, text=title, style="Head.TLabel", font=fonts()["title"]).grid(row=0, column=1, sticky="sw")
     ttk.Label(head, text=subtitle, style="HeadSub.TLabel", font=fonts()["sub"]).grid(row=1, column=1, sticky="nw")
+    if manual_url:
+        import webbrowser
+        lk = ttk.Label(head, text="คู่มือ", style="HeadLink.TLabel", cursor="hand2")
+        lk.grid(row=0, column=2, rowspan=2, sticky="e", padx=(0, 14))
+        lk.bind("<Button-1>", lambda e: webbrowser.open(manual_url))
+        root.bind_all("<F1>", lambda e: webbrowser.open(manual_url))
+        head._manual = lk
     seg = ttk.Frame(head, style="Head.TFrame")
-    seg.grid(row=0, column=2, rowspan=2, sticky="e")
+    seg.grid(row=0, column=3, rowspan=2, sticky="e")
     v = tk.StringVar(value=_mode)
 
     def pick():

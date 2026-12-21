@@ -23,7 +23,8 @@ def main():
     import ocr_core
 
     APP = "Arunlab OCR"
-    VERSION = "1.10.0"
+    MANUAL_URL = "https://arthitf.github.io/arunlab/ocr/"
+    VERSION = "1.10.1"
     AUTHOR = "arthit.f"
     IS_MAC = sys.platform == "darwin"
     IS_LINUX = sys.platform.startswith("linux")
@@ -72,7 +73,8 @@ def main():
     # ---------------- หัวโปรแกรม + footer
     _icon_png = next((p for p in (_base / "assets" / "app_icon.png", _base / "app_icon.png") if p.exists()), None)
     theme.header(root, APP, "แปลงเอกสารสแกนและรูปภาพเป็นข้อความภาษาไทย · Word · Excel · PDF ค้นหาได้ · "
-                            "ทำงานในเครื่อง ไม่ต้องต่อเน็ต", _icon_png).pack(side="top", fill="x")
+                            "ทำงานในเครื่อง ไม่ต้องต่อเน็ต", _icon_png,
+                 manual_url=MANUAL_URL).pack(side="top", fill="x")
     footer = ttk.Frame(root, style="Foot.TFrame")
     footer.pack(side="bottom", fill="x", padx=16, pady=(0, 8))
     ttk.Label(footer, text=f"พัฒนาโดย {AUTHOR}", style="Foot.TLabel").pack(side="left")
