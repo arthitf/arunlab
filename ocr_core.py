@@ -354,20 +354,20 @@ def set_auto_rotate(on: bool):
 
 def _orient_stats(r: dict) -> tuple[float, float, float]:
     """(คะแนน, ความมั่นใจเฉลี่ยถ่วงตามความยาว, สัดส่วนกล่องแนวตั้ง) ของผลอ่าน 1 ครั้ง"""
-    score = chars = vert = n = 0.0
+    score = chars = vert = long_chars = 0.0
     for ln in r.get("lines") or []:
         t = (ln.get("text") or "").strip()
         if not t:
             continue
         c = float(ln.get("confidence", 0))
-        xs = [q[0] for q in ln["box"]]
-        ys = [q[1] for q in ln["box"]]
-        w, h = max(xs) - min(xs), max(ys) - min(ys)
-        n += 1
-        vert += h > 1.3 * w and len(t) >= 2
         chars += len(t)
         score += c * c * len(t)
-    return score, (score / chars if chars else 0.0), (vert / n if n else 0.0)
+        if len(t) >= 3:  # ตัวเลขสั้น ๆ ในตาราง (เช่น "11") กล่องสูงกว่ากว้างได้ ไม่นับ
+            xs = [q[0] for q in ln["box"]]
+            ys = [q[1] for q in ln["box"]]
+            long_chars += len(t)
+            vert += len(t) * (max(ys) - min(ys) > 1.3 * (max(xs) - min(xs)))
+    return score, (score / chars if chars else 0.0), (vert / long_chars if long_chars else 0.0)
 
 
 def _rotated(img: Image.Image, deg: int) -> Image.Image:
