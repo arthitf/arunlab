@@ -9,7 +9,7 @@
 | **Arunlab จับคู่ข้อมูล** (Arunlab Merge) | จับคู่และรวมข้อมูล Excel / CSV สองไฟล์ ปรับ key ให้ตรงกันอัตโนมัติ ใช้แทน VLOOKUP | [`merge/`](merge) | [คู่มือการใช้งาน](merge/docs/MANUAL_TH.md) |
 | **Arunlab OCR** | แปลง PDF และรูปสแกนเป็นข้อความภาษาไทย (Word, Excel, ข้อความ) พร้อมเครื่องมือ PDF | โฟลเดอร์หลัก | [README_TH.txt](README_TH.txt) |
 | **Arunlab ถอดเสียง** | ถอดเสียงภาษาไทยจากไฟล์เสียงและวิดีโอ เป็น Word / txt / srt / vtt | [`transcribe/`](transcribe) | [README_TH.txt](transcribe/README_TH.txt) |
-| **Arunlab แปลงเลข** (รุ่นทดลอง) | แปลงเลขไทย/อารบิกและเครื่องมืองานราชการใน Microsoft Word: ไฟล์ติดตั้ง โค้ดมาโคร และแอดออน | [`docs/digits/`](docs/digits), [arunlab-digits](https://github.com/arthitf/arunlab-digits) | [คู่มือการใช้งาน](https://arthitf.github.io/arunlab/digits/) |
+| **Arunlab แปลงเลข** (รุ่นทดลอง) | แอดออน Word และ Excel แปลงเลขไทย/อารบิกและเครื่องมืองานราชการ | [`docs/digits/`](docs/digits), [arunlab-digits](https://github.com/arthitf/arunlab-digits) | [คู่มือการใช้งาน](https://arthitf.github.io/arunlab/digits/) |
 
 <p align="center"><img src="merge/docs/images/steps.png" alt="ใช้งาน Arunlab จับคู่ข้อมูล 5 ขั้นตอน" width="100%"></p>
 
