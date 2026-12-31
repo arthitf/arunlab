@@ -1,0 +1,21 @@
+Sub Arabic2thai()
+For i = 0 To 9
+With Selection.Find
+.Text = Chr(48 + i)
+.Replacement.Text = ChrW(3664 + i)
+.Wrap = wdFindContinue
+End With
+Selection.Find.Execute Replace:=wdReplaceAll
+Next
+End Sub
+
+Sub Thai2Arabic()
+For i = 0 To 9
+With Selection.Find
+.Text = ChrW(3664 + i)
+.Replacement.Text = Chr(48 + i)
+.Wrap = wdFindContinue
+End With
+Selection.Find.Execute Replace:=wdReplaceAll
+Next
+End Sub

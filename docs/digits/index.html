@@ -1,0 +1,152 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>คู่มือ Arunlab แปลงเลข — แปลงเลขไทย/อารบิกใน Word</title>
+<meta name="description" content="แปลงเลขไทยและเลขอารบิกในเอกสาร Word ทั้งไฟล์ในครั้งเดียว มีทั้งไฟล์ติดตั้ง โค้ดมาโคร และแอดออน พร้อมคู่มือและข้อเสียของฟอนต์ TH SarabunIT๙">
+<meta property="og:title" content="คู่มือ Arunlab แปลงเลข">
+<meta property="og:description" content="แปลงเลขไทยและเลขอารบิกในเอกสาร Word ทั้งไฟล์ในครั้งเดียว มีทั้งไฟล์ติดตั้ง โค้ดมาโคร และแอดออน พร้อมคู่มือและข้อเสียของฟอนต์ TH SarabunIT๙">
+<meta property="og:image" content="https://arthitf.github.io/arunlab/digits/img/banner.png">
+<meta property="og:url" content="https://arthitf.github.io/arunlab/digits/">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" type="image/png" href="img/icon.png">
+<link href="https://fonts.googleapis.com/css2?family=Prompt:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+:root{--ink:#0b3b3a;--mute:#5b7472;--teal:#0f766e;--bg:#f6fbfa;--line:#d7e9e6;--soft:#e6f4f1}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.75 "Prompt","Leelawadee UI","Noto Sans Thai",Tahoma,sans-serif}
+.wrap{max-width:900px;margin:0 auto;padding:24px 18px 56px}
+img.cover{width:100%;height:auto;border-radius:14px;display:block}
+h1{font-size:28px;line-height:1.35;margin:22px 0 4px;display:flex;align-items:center;flex-wrap:wrap;gap:10px}
+img.appicon{width:44px;height:44px;border-radius:10px}
+.lead{color:var(--mute);margin:0 0 16px}
+.card{background:#fff;border:1px solid var(--line);border-radius:14px;padding:18px 20px;margin:16px 0}
+.btns{display:flex;flex-wrap:wrap;gap:8px}
+.btns a{text-decoration:none;font-size:14px;padding:7px 14px;border-radius:999px;border:1px solid var(--line);color:var(--ink);background:#fff}
+.btns a.main{background:var(--teal);border-color:var(--teal);color:#fff}
+.btns a:hover{border-color:var(--teal)}
+.ver{font-size:13px;color:var(--mute);font-weight:400;margin-left:6px}
+.small{font-size:13.5px;color:var(--mute);margin:10px 0 0}
+nav.toc{columns:2;column-gap:28px;font-size:14.5px}
+@media(max-width:640px){nav.toc{columns:1}h1{font-size:23px}}
+nav.toc a{display:block;color:var(--ink);text-decoration:none;padding:2px 0;break-inside:avoid}
+nav.toc a b{color:var(--mute);font-weight:500;margin-right:6px}
+nav.toc a:hover{color:var(--teal)}
+section{background:#fff;border:1px solid var(--line);border-radius:14px;padding:6px 22px 14px;margin:16px 0}
+h2{font-size:21px;margin:16px 0 8px}
+h2 b{color:var(--teal);font-weight:600;margin-right:8px}
+h3{font-size:17px;margin:18px 0 6px}
+a{color:var(--teal)}
+code{font:14px ui-monospace,Consolas,Menlo,monospace;background:var(--soft);padding:1px 5px;border-radius:4px}
+pre{background:var(--ink);color:#e9f6f3;padding:12px 14px;border-radius:8px;overflow:auto;font-size:13.5px;line-height:1.55}
+pre code{background:none;padding:0;color:inherit}
+table{width:100%;border-collapse:collapse;font-size:14.5px;margin:8px 0;display:block;overflow-x:auto}
+th,td{border:1px solid var(--line);padding:6px 10px;text-align:left;vertical-align:top}
+th{background:var(--soft)}
+section img{max-width:100%;height:auto;display:block;margin:12px 0;border:1px solid var(--line);border-radius:10px}
+.more{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:12px}
+.more .card{margin:0}
+.more h3{margin:0 0 2px}
+.more p{margin:0 0 10px;color:var(--mute);font-size:14.5px}
+.top{position:fixed;right:16px;bottom:16px;background:var(--teal);color:#fff;text-decoration:none;border-radius:999px;padding:6px 12px;font-size:14px;opacity:.9}
+footer{margin-top:28px;font-size:13px;color:var(--mute);text-align:center}
+
+figure{margin:14px 0}figure img{margin:0!important}figcaption{font-size:13.5px;color:var(--mute);margin-top:4px}
+.n{background:#fff6e5;border-left:4px solid #f0a020;border-radius:6px;padding:8px 14px}
+.beta{background:#fff6e5;border:1px solid #f0cf90;border-radius:10px;padding:10px 16px;margin:16px 0}
+</style>
+</head>
+<body>
+<div class="wrap">
+<p class="small" style="margin:0 0 10px"><a href="../">← หน้าแรก Arunlab</a></p>
+<img class="cover" src="img/banner.png" alt="Arunlab แปลงเลข">
+<h1><img src="img/icon.png" alt="" class="appicon">คู่มือ Arunlab แปลงเลข<span class="ver">รุ่นทดลอง</span></h1>
+<p class="lead">แปลงเลขไทยและเลขอารบิกใน Microsoft Word ทั้งเอกสาร ฟรี เนื้อหาเอกสารไม่ถูกส่งออกไปที่ใด · จัดทำโดย อาทิตย์ ฟิเชอร์ (Arthit Fischer)</p>
+
+<div class="card" id="download">
+  <div class="btns"><a class="main" href="files/ThaiDigits_Word.zip" download>วิธีที่ 1 ไฟล์ติดตั้ง · 1.9 MB</a><a href="#code">วิธีที่ 2 โค้ดมาโคร</a><a href="../../arunlab-digits/manifest.xml" download="manifest.xml">วิธีที่ 3 แอดออน (manifest.xml)</a><a href="files/manual.pdf">คู่มือ PDF · 1.2 MB</a><a href="#clip">คลิปสาธิต</a></div>
+  <p class="small">ไฟล์ติดตั้งยังไม่มีลายเซ็นดิจิทัล Windows หรือโปรแกรมป้องกันไวรัสอาจเตือน ถ้าเครื่องสำนักงานปิดกั้น ให้ติดต่อผู้ดูแลระบบ หรือใช้วิธีที่ 2</p>
+</div>
+<p class="beta"><strong>รุ่นทดลอง</strong> แอดออนลองใช้ใน Word บนเว็บแล้ว ส่วนไฟล์ติดตั้งยังไม่ได้ทดสอบกับ Word ครบทุกรุ่น ให้ลองกับสำเนาเอกสารก่อนใช้งานจริง</p>
+
+<div class="card"><nav class="toc"><a href="#over"><b>1</b>ภาพรวม</a><a href="#choose"><b>2</b>เลือกวิธี</a><a href="#it9"><b>3</b>ข้อเสียของฟอนต์ TH SarabunIT๙</a><a href="#m1"><b>4</b>วิธีที่ 1 กดไฟล์ติดตั้ง</a><a href="#m2"><b>5</b>วิธีที่ 2 วางโค้ดเอง</a><a href="#m3"><b>6</b>วิธีที่ 3 แอดออน (รุ่นทดลอง)</a><a href="#parts"><b>7</b>ส่วนที่ต้องแปลงแยก</a><a href="#keys"><b>8</b>ตั้งปุ่มลัด สำหรับวิธีที่ 2</a><a href="#fix"><b>9</b>ปัญหาที่พบบ่อย</a><a href="#check"><b>10</b>รายการตรวจหลังแปลง และการลบออก</a><a href="#clip"><b>11</b>คลิปสาธิตวิธีที่ 1 และ 2</a></nav></div>
+
+<section id="over"><h2><b>1</b>ภาพรวม</h2><p>เปลี่ยนตัวเลขในเอกสาร Word ทั้งไฟล์ในครั้งเดียว จากเลขอารบิกเป็นเลขไทย หรือกลับกัน ได้เป็นตัวเลขไทยจริง ไม่ใช่แค่เปลี่ยนฟอนต์</p><table><thead><tr><th>ทิศทาง</th><th>ตัวอย่าง</th></tr></thead><tbody><tr><td>เป็นเลขไทย</td><td>15 ธันวาคม 2569 → ๑๕ ธันวาคม ๒๕๖๙</td></tr><tr><td>เป็นเลขอารบิก</td><td>๑๒๖,๗๐๐ บาท → 126,700 บาท</td></tr></tbody></table><figure><img loading="lazy" src="img/result.png" alt="เอกสารหลังแปลงเป็นเลขไทย" width="1500" height="556"><figcaption>ผลหลังแปลงเป็นเลขไทย (สีใช้ชี้ตำแหน่ง ในเอกสารจริงสีไม่เปลี่ยน)</figcaption></figure></section>
+<section id="choose"><h2><b>2</b>เลือกวิธี</h2><p>เลือกทำเพียงวิธีเดียว ทุกวิธีฟรี</p><table><thead><tr><th></th><th>วิธีที่ 1 กดไฟล์ติดตั้ง</th><th>วิธีที่ 2 วางโค้ดเอง</th><th>วิธีที่ 3 แอดออน</th></tr></thead><tbody>
+<tr><td>ใช้กับ</td><td>Word บน Windows</td><td>Word บน Windows</td><td>Word บนเว็บ, Microsoft 365, Word 2021 ขึ้นไป</td></tr>
+<tr><td>การติดตั้ง</td><td>ดับเบิลคลิก INSTALL.bat</td><td>ทำตาม 4 ขั้นใน Word</td><td>อัปโหลด manifest.xml</td></tr>
+<tr><td>การเรียกใช้</td><td>ปุ่มในแท็บ “แปลงเลข”</td><td>Alt + F8 แล้วเลือกชื่อแมโคร</td><td>ปุ่มในแท็บหน้าแรก และแผงด้านข้าง</td></tr>
+<tr><td>แปลงเฉพาะที่เลือก</td><td>ได้</td><td>ไม่ได้</td><td>ได้</td></tr>
+<tr><td>หัวกระดาษ ท้ายกระดาษ เชิงอรรถ</td><td>แปลงให้พร้อมกัน</td><td>เรียกใช้ซ้ำในแต่ละส่วน</td><td>แปลงให้พร้อมกัน (เชิงอรรถต้องใช้ Word รุ่นใหม่)</td></tr>
+<tr><td>ตัวเลขในลิงก์และอีเมล</td><td>แปลงด้วย</td><td>แปลงด้วย</td><td>ข้ามให้ ถ้าเป็นลิงก์</td></tr>
+<tr><td>อินเทอร์เน็ต</td><td>ไม่ต้องใช้</td><td>ไม่ต้องใช้</td><td>ต้องใช้ตอนเปิด</td></tr>
+<tr><td>เหมาะกับ</td><td>ผู้ใช้ทั่วไป</td><td>เครื่องที่ไม่อนุญาตไฟล์ติดตั้ง</td><td>ผู้ใช้ Word บนเว็บ หรือหน่วยงานที่ใช้ Microsoft 365</td></tr></tbody></table>
+<p class="n"><strong>ก่อนใช้ทุกครั้ง</strong> สำเนาไฟล์ไว้ก่อน เพราะเบอร์โทรศัพท์ รหัส และตัวเลขอื่นในเนื้อหาจะถูกแปลงทั้งหมด แล้วตรวจอีกครั้งหลังแปลง</p></section>
+<section id="it9"><h2><b>3</b>ข้อเสียของฟอนต์ TH SarabunIT๙</h2><p>ฟอนต์นี้วาดรูปเลข 0 ถึง 9 ให้หน้าตาเป็นเลขไทย ผู้ใช้จึงพิมพ์เลขอารบิกแล้วเห็นเป็นเลขไทยทันที แต่ข้อมูลที่บันทึกในไฟล์ยังเป็นเลขอารบิก ต่างจากมาโครในคู่มือนี้ที่เปลี่ยนเป็นตัวเลขไทยจริง</p><figure><img loading="lazy" src="img/it9.png" alt="ข้อความเดียวกันเมื่อเปลี่ยนฟอนต์ และเมื่อแก้ไขบางตัว" width="1500" height="548"><figcaption>ข้อความเดียวกันเมื่อเปลี่ยนฟอนต์ และเมื่อแก้ไขบางตัว</figcaption></figure><table><thead><tr><th>ข้อเสีย<th>ผลที่เกิดขึ้น</th></th></tr></thead>
+<tr><td>เลขเปลี่ยนเมื่อเปลี่ยนฟอนต์<td>เปลี่ยนฟอนต์ คัดลอกไปโปรแกรมอื่น หรือเปิดในเครื่องที่ไม่มีฟอนต์นี้ เลขไทยจะกลับเป็นเลขอารบิก
+<tr><td>เลขไทยปนเลขอารบิก<td>ผู้อื่นแก้ด้วยเลขไทยจริง บนจอดูเหมือนกัน แต่ในไฟล์เป็นคนละตัว
+<tr><td>ค้นหาไม่พบ<td>ค้นด้วยเลขไทยไม่พบ เพราะในไฟล์เป็นเลขอารบิก
+<tr><td>แสดงเลขอารบิกไม่ได้<td>อีเมล ลิงก์ และรหัส แสดงเป็นเลขไทยทั้งหมด ผู้อ่านอาจพิมพ์ตามผิด
+<tr><td>ไม่ใช่ฟอนต์มาตรฐานราชการ<td>ไม่อยู่ใน ๑๓ ฟอนต์ตามมติคณะรัฐมนตรี ๗ กันยายน ๒๕๕๓ และหนังสือ ที่ นร ๐๑๐๖/ว ๒๐๑๙ ระบุให้ใช้ TH SarabunPSK ขนาด ๑๖ พอยต์</td></td></tr></td></td></tr></td></td></tr></td></td></tr></td></td></tr></table><h3>วิธีแก้เอกสารเดิมที่ใช้ฟอนต์นี้</h3><ol><li>สำเนาไฟล์ แล้วกด <strong>Ctrl + A</strong> เปลี่ยนฟอนต์เป็น TH SarabunPSK หรือ TH Sarabun New</li><li>แปลงเป็นเลขไทยด้วยวิธีที่ 1 หรือวิธีที่ 2 รวมทั้งเปลี่ยนฟอนต์ในหัวกระดาษและท้ายกระดาษ</li><li>ตรวจอีเมล ลิงก์ และรหัส แล้วแก้กลับเป็นเลขอารบิก</li></ol><p class="n">ถ้าใช้ <code>Thai2Arabic</code> ขณะที่ยังเป็นฟอนต์นี้ จะเห็นเป็นเลขไทยเหมือนเดิม ต้องเปลี่ยนฟอนต์ก่อน</p><p>อ้างอิง: สวทช., TH Sarabun IT๙, TH Niramit IT๙ (<a href="https://pub.nstda.or.th/gov-dx/th-sarabun-it9-th-niramit-it9/">pub.nstda.or.th</a>) และ <a href="https://www.hs3lzx.com/disuse-th-sarabun-it9/">hs3lzx.com</a></p></section>
+<section id="m1"><h2><b>4</b>วิธีที่ 1 กดไฟล์ติดตั้ง</h2><ol><li>บันทึกงานและปิด Word ทุกหน้าต่าง</li><li>คลิกขวาที่ไฟล์ ZIP เลือก <strong>แยกทั้งหมด</strong> (Extract All) ห้ามเปิดติดตั้งจากใน ZIP โดยตรง</li><li>เปิดโฟลเดอร์ที่แยกแล้ว ดับเบิลคลิก <strong>INSTALL.bat</strong></li><li>เมื่อขึ้น <strong>[OK] Installed</strong> Word จะเปิดเอง ให้เปิดเอกสารเปล่า แล้วดูแท็บ <strong>แปลงเลข</strong> ข้างแท็บหน้าแรก</li></ol><table><thead><tr><th>ไฟล์ในชุดติดตั้ง<th>หน้าที่</th></th></tr></thead><tr><td>INSTALL.bat<td>ติดตั้ง โดยคัดลอก ThaiDigits.dotm ไปไว้ในโฟลเดอร์เริ่มต้นของ Word<tr><td>ThaiDigits.dotm<td>ตัวโปรแกรมที่ Word เรียกใช้<tr><td>UNINSTALL.bat<td>ลบโปรแกรมออก</td></td></tr></td></td></tr></td></td></tr></table><p class="n">ไม่ต้องใช้สิทธิ์ผู้ดูแลเครื่อง ไม่ต้องต่ออินเทอร์เน็ต และไม่เปลี่ยนการตั้งค่าความปลอดภัยของ Word ติดตั้งแยกตามผู้ใช้และตามเครื่อง ถ้าหน่วยงานปิดกั้นไฟล์ชนิดนี้ ให้ติดต่อผู้ดูแลระบบ หรือใช้วิธีที่ 2</p><h3>ใช้งาน</h3><ol><li>เปิดเอกสาร แล้วคลิกแท็บ <strong>แปลงเลข</strong></li><li>แปลงทั้งไฟล์ ให้กดปุ่มในกลุ่ม <strong>ทั้งเอกสาร</strong></li><li>แปลงบางส่วน ให้ลากเลือกข้อความก่อน แล้วกดปุ่มในกลุ่ม <strong>เฉพาะที่เลือก</strong></li><li>ถ้าต้องการยกเลิก กด <strong>Ctrl + Z</strong></li></ol><figure><img loading="lazy" src="img/tab.png" alt="แท็บแปลงเลขหลังติดตั้ง" width="1500" height="527"><figcaption>แท็บแปลงเลขหลังติดตั้ง</figcaption></figure></section>
+<section id="m2"><h2><b>5</b>วิธีที่ 2 วางโค้ดเอง</h2><p>เตรียมไฟล์ “โค้ดมาโครแปลงเลข.txt” หรือคัดลอกจาก<a href="#code">กล่องโค้ด</a>ด้านล่าง</p><h3>ขั้นที่ 1 เปิดหน้าต่างแมโคร</h3><ol><li>เปิด Word แล้วคลิกแท็บ <strong>มุมมอง</strong> (View)</li><li>คลิก <strong>แมโคร</strong> (Macros) ที่ด้านขวาของแถบเครื่องมือ</li><li>เลือก <strong>แสดงแมโคร</strong> (View Macros) หรือกดปุ่มลัด <strong>Alt + F8</strong> แทนทั้ง 3 ข้อ</li></ol><figure><img loading="lazy" src="img/menu.png" alt="เมนูมุมมอง แมโคร แสดงแมโคร" width="1500" height="444"><figcaption>เมนูมุมมอง แมโคร แสดงแมโคร</figcaption></figure><h3>ขั้นที่ 2 ตั้งชื่อและสร้างแมโคร</h3><ol><li>ช่อง “ชื่อแมโคร” พิมพ์ <code>a</code> (ชื่อชั่วคราว จะลบทิ้งในขั้นถัดไป)</li><li>ช่อง “แมโครใน” เลือก <strong>Normal.dotm</strong> เพื่อให้ใช้ได้กับทุกเอกสาร</li><li>คลิก <strong>สร้าง</strong> (Create)</li></ol><figure style="max-width:520px"><img loading="lazy" src="img/create.png" alt="พิมพ์ชื่อ a แล้วคลิกสร้าง" width="1440" height="915"><figcaption>พิมพ์ชื่อ a แล้วคลิกสร้าง</figcaption></figure><p class="n">ชื่อแมโครต้องขึ้นต้นด้วยตัวอักษร จึงใช้ <code>1</code> เป็นชื่อไม่ได้</p><h3>ขั้นที่ 3 ลบโค้ดเริ่มต้น</h3><ol><li>Word เปิดหน้าต่าง Microsoft Visual Basic พร้อมโค้ดเปล่าชื่อ <code>Sub a()</code></li><li>ลากเมาส์เลือกตั้งแต่ <code>Sub a()</code> ถึง <code>End Sub</code> แล้วกด <strong>Delete</strong></li></ol><figure><img loading="lazy" src="img/stub.png" alt="เลือกโค้ดเริ่มต้นทั้งก้อนแล้วลบ" width="1500" height="385"><figcaption>เลือกโค้ดเริ่มต้นทั้งก้อนแล้วลบ</figcaption></figure><p class="n">ถ้าในหน้าต่างมีแมโครอื่นอยู่ก่อนแล้ว ให้ลบเฉพาะส่วนของ <code>Sub a()</code> และเก็บส่วนอื่นไว้</p><h3>ขั้นที่ 4 วางโค้ดและบันทึก</h3><ol><li>เปิดไฟล์โค้ด กด <strong>Ctrl + A</strong> แล้ว <strong>Ctrl + C</strong> เพื่อคัดลอกทั้งหมด</li><li>กลับมาที่หน้าต่าง Visual Basic คลิกในพื้นที่ว่าง แล้วกด <strong>Ctrl + V</strong></li><li>ตรวจว่ามีครบ 2 ชุด คือ <code>Sub Arabic2thai()</code> และ <code>Sub Thai2Arabic()</code></li><li>กด <strong>Ctrl + S</strong> แล้วปิดหน้าต่าง Visual Basic</li></ol><figure><img loading="lazy" src="img/code.png" alt="โค้ดครบทั้ง 2 ชุด" width="1500" height="769"><figcaption>โค้ดครบทั้ง 2 ชุด</figcaption></figure><p>ถ้าตอนปิด Word มีข้อความถามให้บันทึก Normal.dotm ให้ตอบบันทึก มิฉะนั้นมาโครจะหาย</p><h3>ใช้งาน</h3><ol><li>เปิดเอกสารที่ต้องการ และสำเนาไฟล์ไว้ก่อน</li><li>คลิกในเนื้อหาเอกสาร 1 ครั้ง โดยไม่ต้องเลือกข้อความ</li><li>กด <strong>Alt + F8</strong></li><li>เลือก <code>Arabic2thai</code> หรือ <code>Thai2Arabic</code></li><li>คลิก <strong>เรียกใช้</strong> (Run)</li></ol><figure style="max-width:520px"><img loading="lazy" src="img/run.png" alt="เลือกแมโครแล้วคลิกเรียกใช้" width="1440" height="915"><figcaption>เลือกแมโครแล้วคลิกเรียกใช้</figcaption></figure><figure><img loading="lazy" src="img/result.png" alt="ผลหลังใช้ Arabic2thai (สีในภาพใช้ชี้ตำแหน่งเท่านั้น ในเอกสารจริงสีไม่เปลี่ยน)" width="1500" height="556"><figcaption>ผลหลังใช้ Arabic2thai (สีในภาพใช้ชี้ตำแหน่งเท่านั้น ในเอกสารจริงสีไม่เปลี่ยน)</figcaption></figure><p class="n"><b>เลือกข้อความเฉพาะบางส่วนไม่ช่วยจำกัดการแปลง</b> มาโครชุดนี้ค้นหาต่อจนครบทั้งเนื้อหา ถ้าต้องการแปลงแค่บางส่วน ให้คัดลอกส่วนนั้นไปแปลงในเอกสารเปล่า แล้วนำกลับมาวาง</p><p class="n"><b>ต้องการยกเลิก</b> กด <strong>Ctrl + Z</strong> ซ้ำจนตัวเลขกลับครบ อาจต้องกดหลายครั้ง เพราะมาโครแทนที่ทีละเลข ตั้งแต่ ๐ ถึง ๙</p><h3 id="code">โค้ด</h3><p>คัดลอกจากกล่องนี้ หรือ<a href="files/macro.txt" download>ดาวน์โหลดไฟล์ .txt</a></p><pre><code>Sub Arabic2thai()
+For i = 0 To 9
+With Selection.Find
+.Text = Chr(48 + i)
+.Replacement.Text = ChrW(3664 + i)
+.Wrap = wdFindContinue
+End With
+Selection.Find.Execute Replace:=wdReplaceAll
+Next
+End Sub
+
+Sub Thai2Arabic()
+For i = 0 To 9
+With Selection.Find
+.Text = ChrW(3664 + i)
+.Replacement.Text = Chr(48 + i)
+.Wrap = wdFindContinue
+End With
+Selection.Find.Execute Replace:=wdReplaceAll
+Next
+End Sub</code></pre><h3>ความหมายของแต่ละบรรทัด</h3><table><thead><tr><th>โค้ด<th>ความหมาย</th></th></tr></thead><tr><td><code>For i = 0 To 9</code><td>ทำซ้ำ 10 รอบ รอบละ 1 ตัวเลข<tr><td><code>Chr(48 + i)</code><td>เลขอารบิก 0 ถึง 9<tr><td><code>ChrW(3664 + i)</code><td>เลขไทย ๐ ถึง ๙<tr><td><code>.Text</code> และ <code>.Replacement.Text</code><td>ตัวที่ค้นหา และตัวที่นำมาแทน<tr><td><code>.Wrap = wdFindContinue</code><td>ค้นหาต่อจนครบทั้งเนื้อหา<tr><td><code>Replace:=wdReplaceAll</code><td>แทนที่ทุกแห่งที่พบ</td></td></tr></td></td></tr></td></td></tr></td></td></tr></td></td></tr></td></td></tr></table><p>ภาพหน้าจอในคู่มือเป็นภาพจำลอง ชื่อเมนูอาจต่างกันเล็กน้อยตามรุ่นและภาษาของ Word</p></section>
+<section id="m3"><h2><b>6</b>วิธีที่ 3 แอดออน (รุ่นทดลอง)</h2><p>Arunlab แปลงเลข เป็นแอดออนที่ไม่ใช้มาโครและไม่ต้องกดไฟล์ติดตั้ง ใช้กับ Word บนเว็บ, Microsoft 365 และ Word 2021 ขึ้นไป ต้องต่ออินเทอร์เน็ตตอนเปิด แต่เนื้อหาเอกสารไม่ถูกส่งออกไป</p><ol><li><a href="../../arunlab-digits/manifest.xml" download="manifest.xml">ดาวน์โหลด manifest.xml</a> ไฟล์นี้ส่งต่อให้คนอื่นใช้ได้</li><li>เปิดเอกสารใน Word บนเว็บ เลือก <strong>Home</strong> → <strong>Add-ins</strong> → <strong>More Add-ins</strong></li><li>เลือก <strong>MY ADD-INS</strong> → <strong>Manage My Add-ins</strong> → <strong>Upload My Add-in</strong></li><li>คลิก <strong>Browse</strong> เลือก manifest.xml แล้วคลิก <strong>Upload</strong></li></ol><figure><img loading="lazy" src="img/upload.png" alt="อัปโหลด manifest.xml" width="1500" height="615"><figcaption>อัปโหลด manifest.xml</figcaption></figure><ol start="5"><li>ในแท็บหน้าแรก กลุ่ม <strong>แปลงเลข</strong> กดปุ่มที่ต้องการ หรือกด <strong>ตัวเลือก</strong> เพื่อเปิดแผงด้านข้าง</li></ol><figure><img loading="lazy" src="img/addin.png" alt="ปุ่มและแผงของแอดออน" width="1500" height="760"><figcaption>ปุ่มและแผงของแอดออน</figcaption></figure><p class="n">แอดออนที่อัปโหลดเองจำไว้ในเบราว์เซอร์นั้นเท่านั้น ถ้าล้างข้อมูลเบราว์เซอร์ต้องอัปโหลดใหม่ ส่วน Word บนเครื่อง ให้ผู้ดูแล Microsoft 365 ของหน่วยงานเป็นผู้ติดตั้งให้</p><p class="n">แอดออนไม่แปลงตัวเลขในลิงก์เว็บและอีเมล แต่กล่องข้อความต้องเลือกข้อความข้างในแล้วกด “เฉพาะที่เลือก”</p></section>
+<section id="parts"><h2><b>7</b>ส่วนที่ต้องแปลงแยก</h2><p>3 แถวแรกใช้กับวิธีที่ 2 เท่านั้น ส่วนที่เหลือต้องทำทุกวิธี</p><table><thead><tr><th>ตำแหน่ง<th>วิธีแปลง</th></th></tr></thead>
+<tr><td>หัวกระดาษ ท้ายกระดาษ<td>วิธีที่ 2 ดับเบิลคลิกเข้าไปในส่วนนั้น แล้วเรียกใช้มาโครอีกครั้ง
+<tr><td>กล่องข้อความ<td>วิธีที่ 2 คลิกให้เคอร์เซอร์อยู่ในกล่อง แล้วเรียกใช้มาโครอีกครั้ง
+<tr><td>เชิงอรรถ<td>วิธีที่ 2 คลิกในข้อความเชิงอรรถ แล้วเรียกใช้มาโครอีกครั้ง
+<tr><td>เลขหน้าอัตโนมัติ<td>แทรก → หมายเลขหน้า → จัดรูปแบบหมายเลขหน้า → เลือกรูปแบบ ๑, ๒, ๓
+<tr><td>เลขข้ออัตโนมัติ<td>คลิกขวาที่เลขข้อ แล้วเปลี่ยนลักษณะตัวเลขในการกำหนดรูปแบบตัวเลขใหม่
+<tr><td>ตัวเลขในรูปภาพ<td>แปลงด้วยมาโครไม่ได้ ต้องแก้ที่ภาพต้นฉบับ
+<tr><td>สารบัญ วันที่อัตโนมัติ และฟิลด์อื่น<td>เลขอาจกลับเป็นแบบเดิมเมื่ออัปเดตฟิลด์ ให้อัปเดตให้เสร็จก่อน แล้วแปลงเป็นขั้นสุดท้าย</td></td></tr></td></td></tr></td></td></tr></td></td></tr></td></td></tr></td></td></tr></td></td></tr></table></section>
+<section id="keys"><h2><b>8</b>ตั้งปุ่มลัด สำหรับวิธีที่ 2</h2><h3>แบบที่ 1 ปุ่มบนแถบเครื่องมือด่วน</h3><ol><li>ไฟล์ → ตัวเลือก → แถบเครื่องมือด่วน (Quick Access Toolbar)</li><li>ช่อง “เลือกคำสั่งจาก” เลือก <strong>แมโคร</strong></li><li>เลือกแมโครที่ต้องการ → <strong>เพิ่ม</strong> → <strong>ตกลง</strong></li></ol><h3>แบบที่ 2 ปุ่มลัดบนแป้นพิมพ์</h3><ol><li>ไฟล์ → ตัวเลือก → กำหนด Ribbon เอง (Customize Ribbon)</li><li>ที่ “แป้นพิมพ์ลัด” คลิก <strong>กำหนดเอง</strong> (Customize)</li><li>ช่องประเภทเลือก <strong>แมโคร</strong> (Macros) แล้วเลือกชื่อแมโคร</li><li>กดปุ่มที่ต้องการ ดูว่ายังไม่ถูกใช้กับคำสั่งอื่น แล้วคลิก <strong>กำหนด</strong> (Assign)</li></ol></section>
+<section id="fix"><h2><b>9</b>ปัญหาที่พบบ่อย</h2><table><thead><tr><th>อาการ<th>สาเหตุ<th>วิธีแก้</th></th></th></tr></thead>
+<tr><th colspan="3">วิธีที่ 1
+<tr><td>ขึ้น ThaiDigits.dotm not found<td>เปิดจากใน ZIP โดยตรง<td>แยกไฟล์ทั้งหมดก่อน แล้วเปิด INSTALL.bat ใหม่
+<tr><td>ขึ้น Microsoft Word is open<td>Word ยังเปิดอยู่<td>บันทึกงาน ปิด Word แล้วกดปุ่มใดก็ได้
+<tr><td>ติดตั้งแล้วไม่มีแท็บ “แปลงเลข”<td>Word ไม่ได้โหลดโปรแกรม หรือหน่วยงานปิดแมโคร<td>ปิดเปิด Word ใหม่ ถ้ายังไม่มี ให้ใช้วิธีที่ 2 หรือติดต่อผู้ดูแลระบบ
+<tr><th colspan="3">วิธีที่ 2
+<tr><td>ปุ่มสร้างกดไม่ได้ หรือแจ้งว่าชื่อไม่ถูกต้อง<td>ชื่อขึ้นต้นด้วยตัวเลข หรือมีเว้นวรรค<td>ใช้ชื่อตัวอักษรล้วน เช่น <code>a</code>
+<tr><td>ขึ้น Compile error: Expected End Sub<td>วางโค้ดซ้อนใน <code>Sub a()</code><td>ลบบรรทัด <code>Sub a()</code> และ <code>End Sub</code> ที่เกินมา
+<tr><td>ขึ้น Ambiguous name detected<td>วางโค้ดซ้ำ 2 รอบ<td>ลบชุดที่ซ้ำ ให้เหลือชื่อละ 1 ชุด
+<tr><td>ตัวอักษรในโค้ดเป็นสีแดง<td>คัดลอกโค้ดมาไม่ครบ หรือบรรทัดขาด<td>ลบแล้วคัดลอกใหม่จากไฟล์ .txt
+<tr><td>ไม่เห็นชื่อแมโครในรายการ<td>ช่อง “แมโครใน” เลือกไว้ที่อื่น หรือไม่ได้บันทึก<td>เลือก Normal.dotm ถ้ายังไม่มี ให้ติดตั้งใหม่
+<tr><td>แจ้งว่าแมโครถูกปิดใช้งาน<td>การตั้งค่าความปลอดภัยของเครื่องหรือหน่วยงาน<td>ติดต่อผู้ดูแลระบบของหน่วยงาน ไม่ควรเปิดใช้แมโครทั้งหมดเอง
+<tr><td>เรียกใช้แล้วตัวเลขไม่เปลี่ยน<td>เคอร์เซอร์อยู่ในหัวกระดาษหรือกล่องข้อความ หรือเอกสารถูกป้องกันการแก้ไข<td>คลิกในเนื้อหาแล้วเรียกใช้ใหม่ หรือคลิกเปิดใช้งานการแก้ไขก่อน
+<tr><td>เปลี่ยนเพียงบางตัว หรือไม่เปลี่ยนเลย ทั้งที่อยู่ในเนื้อหา<td>มีเงื่อนไขรูปแบบค้างในหน้าต่างค้นหาและแทนที่<td>กด <strong>Ctrl + H</strong> คลิก “ไม่มีการจัดรูปแบบ” ทั้ง 2 ช่อง แล้วเรียกใช้ใหม่
+<tr><td>ย้ายไปเครื่องอื่นแล้วไม่มีมาโคร<td>มาโครเก็บในเครื่องที่ติดตั้ง ไม่ได้ติดไปกับเอกสาร<td>ติดตั้งในเครื่องนั้นด้วย</td></td></td></tr></td></td></td></tr></td></td></td></tr></td></td></td></tr></td></td></td></tr></td></td></td></tr></td></td></td></tr></td></td></td></tr></td></td></td></tr></th></tr></td></td></td></tr></td></td></td></tr></td></td></td></tr></th></tr></table></section>
+<section id="check"><h2><b>10</b>รายการตรวจหลังแปลง และการลบออก</h2><ul><li>วันที่ เลขที่หนังสือ และจำนวนเงิน</li><li>เบอร์โทรศัพท์ อีเมล ลิงก์ และรหัสที่ต้องเป็นเลขอารบิก</li><li>หัวกระดาษ ท้ายกระดาษ เลขหน้า เลขข้อ กล่องข้อความ และสารบัญ</li></ul><h3>ลบออก</h3><ol><li>วิธีที่ 1 ปิด Word แล้วดับเบิลคลิก <strong>UNINSTALL.bat</strong></li><li>วิธีที่ 2 กด <strong>Alt + F8</strong> เลือกชื่อแมโคร แล้วคลิก <strong>ลบ</strong> (Delete) เอกสารที่แปลงไปแล้วไม่เปลี่ยนกลับ</li><li>วิธีที่ 3 เปิดหน้าต่าง MY ADD-INS แล้วลบแอดออนออกจากรายการ</li></ol></section>
+<section id="clip"><h2><b>11</b>คลิปสาธิตวิธีที่ 1 และ 2</h2><video controls preload="none" poster="img/banner.png" style="width:100%;border-radius:10px"><source src="files/howto.mp4" type="video/mp4"></video><p class="small">ยาว 2.22 นาที ไม่มีเสียง มีข้อความกำกับทุกขั้น</p></section>
+
+<div class="card" id="support" style="text-align:center">
+  <h2 style="margin:0 0 6px;font-size:20px;border:0;padding:0">สนับสนุนผู้พัฒนา</h2>
+  <p class="small" style="margin:0 0 12px">ใช้ฟรีทุกฟีเจอร์ ถ้าโปรแกรมช่วยงานได้ สนับสนุนผ่านพร้อมเพย์ได้ตามสะดวก</p>
+  <img src="../img/promptpay.png" alt="QR พร้อมเพย์ สนับสนุนผู้พัฒนา" style="width:170px;height:170px;border-radius:10px;border:1px solid #d7e9e6;background:#fff">
+</div>
+<a class="top" href="#">↑ บนสุด</a>
+<footer>พัฒนาโดย arthit.f (Arthit Fischer) · <a href="https://github.com/arthitf/arunlab">GitHub</a> · <a href="../privacy/">นโยบายความเป็นส่วนตัว</a> · <a href="../feedback/">แจ้งปัญหา / เสนอฟีเจอร์</a><br>Microsoft และ Word เป็นเครื่องหมายการค้าของ Microsoft · ภาพหน้าจอเป็นภาพจำลอง ชื่อเมนูอาจต่างกันตามรุ่น</footer>
+</div>
+</body>
+</html>
