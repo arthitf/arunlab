@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Arunlab — โปรแกรมภาษาไทย ทำงานออฟไลน์</title>
-<meta name="description" content="จับคู่ข้อมูล Excel/CSV · OCR เอกสารไทย · ถอดเสียงภาษาไทย ทำงานออฟไลน์ ข้อมูลไม่ออกจากเครื่อง">
+<meta name="description" content="จับคู่ข้อมูล Excel/CSV · OCR เอกสารไทย · ถอดเสียงภาษาไทย · แปลงเลขไทยใน Word ทำงานออฟไลน์ ข้อมูลไม่ออกจากเครื่อง">
 <meta property="og:title" content="Arunlab — โปรแกรมภาษาไทย ทำงานออฟไลน์">
 <meta property="og:description" content="จับคู่ข้อมูล Excel/CSV · OCR เอกสารไทย · ถอดเสียงภาษาไทย ข้อมูลไม่ออกจากเครื่อง">
 <meta property="og:image" content="https://arthitf.github.io/arunlab/img/banner.png">
@@ -63,6 +63,13 @@ a{color:var(--teal)}
   <div class="btns more"><a href="transcribe/">อ่านคู่มือการใช้งาน →</a></div>
 </div>
 
+<div class="app">
+  <h2>Arunlab แปลงเลข<span class="ver">รุ่นทดลอง</span></h2>
+  <p>แปลงเลขไทยและเลขอารบิกใน Microsoft Word ทั้งเอกสาร มีทั้งไฟล์ติดตั้ง โค้ดมาโคร และแอดออน พร้อมข้อเสียของฟอนต์ TH SarabunIT๙</p>
+  <div class="btns"><a class="main" href="digits/files/ThaiDigits_Word.zip" download>ไฟล์ติดตั้ง (Windows)</a><a href="../arunlab-digits/manifest.xml" download="manifest.xml">แอดออน Word</a><a href="digits/files/manual.pdf">คู่มือ PDF</a></div>
+  <div class="btns more"><a href="digits/">อ่านคู่มือการใช้งาน →</a></div>
+</div>
+
 <p class="note">Windows อาจขึ้นหน้าจอ "Windows protected your PC" ให้กด More info แล้ว Run anyway · Mac ครั้งแรกให้คลิกขวาที่โปรแกรมแล้วเลือก Open · รุ่นเก่าทั้งหมดอยู่ที่ <a href="https://github.com/arthitf/arunlab/releases">Releases</a></p>
 <div class="card" id="support">
   <h2 style="margin:0 0 12px;font-size:20px">สนับสนุนผู้พัฒนา</h2>
@@ -76,7 +83,7 @@ const REL = "https://github.com/arthitf/arunlab/releases";
 const KINDS = [["_Setup_v[\\d.]+\\.exe$", "Windows ตัวติดตั้ง", true], ["_win\\.zip$", "Windows zip", false],
                ["_mac\\.dmg$", "Mac", false], ["_linux_x64\\.tar\\.gz$", "Linux", false]];
 const newest = (list, pre) => list.filter(x => !x.draft && !x.prerelease && x.tag_name.startsWith(pre)).sort((a, b) => b.tag_name.slice(pre.length).localeCompare(a.tag_name.slice(pre.length), undefined, {numeric: true}))[0];
-const cards = document.querySelectorAll(".app");
+const cards = document.querySelectorAll(".app[data-pre]");
 const store = c => c.dataset.store ? `<a class="main" href="${c.dataset.store}">Microsoft Store (Windows)</a>` : "";
 cards.forEach(c => c.querySelector(".btns").innerHTML = store(c) + `<a class="${c.dataset.store ? "" : "main"}" href="${REL}">ดาวน์โหลด</a>`);
 fetch("https://api.github.com/repos/arthitf/arunlab/releases?per_page=50").then(r => r.ok ? r.json() : []).then(list => {
