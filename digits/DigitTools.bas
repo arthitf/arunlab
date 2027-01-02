@@ -1,7 +1,7 @@
 Attribute VB_Name = "DigitTools"
 Option Explicit
 
-' ThaiDigits for Microsoft Word 2.3 - created by Arthit Fischer
+' ThaiDigits for Microsoft Word 2.3.1 - created by Arthit Fischer
 ' {{...}} is Thai text; build.py turns it into U("hex") so the module does not
 ' depend on the code page of the PC.
 
