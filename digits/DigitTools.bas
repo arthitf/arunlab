@@ -1162,34 +1162,34 @@ Private Function GovFont() As String
 End Function
 
 Private Function FixFont(ByVal which As Long) As String
-    Dim story As Object, part As Object, st As Object, i As Long, k As Long, n As Long, good As String, bad As String
+    Dim story As Object, part As Object, st As Object, n As Long, good As String, bad As String
     good = FontOnPc(which)
     If Len(good) = 0 Then
         FixFont = NoFont(which)
         Exit Function
     End If
     bad = BadFont()
-    i = ActiveDocument.Sections(1).Headers(1).Range.StoryType
+    ' Touching a header first makes Word list every header and footer story
+    n = ActiveDocument.Sections(1).Headers(1).Range.StoryType
+    n = 0
     For Each story In ActiveDocument.StoryRanges
         Set part = story
         Do While Not part Is Nothing
-            For k = 1 To 2
-                If HasFont(part, bad, k) Then
-                    n = n + 1
-                    For i = 0 To 9
-                        FontReplace part, bad, "", k, ChrW(48 + i), ChrW(3664 + i)
-                    Next
-                    FontReplace part, bad, good, k, "", ""
-                End If
-            Next
+            n = n + FixPart(part, bad, good)
             Set part = part.NextStoryRange
         Loop
     Next
     On Error Resume Next
     For Each st In ActiveDocument.Styles
-        If st.InUse Then
-            If st.Font.Name = bad Then st.Font.Name = good: n = n + 1
-            If st.Font.NameBi = bad Then st.Font.NameBi = good
+        ' Only paragraph and character styles; list and table styles have no font of their own
+        If st.Type = 1 Or st.Type = 2 Then
+            If st.InUse Then
+                If st.Font.Name = bad Then
+                    st.Font.Name = good
+                    n = n + 1
+                End If
+                If st.Font.NameBi = bad Then st.Font.NameBi = good
+            End If
         End If
     Next
     On Error GoTo 0
@@ -1200,42 +1200,48 @@ Private Function FixFont(ByVal which As Long) As String
     End If
 End Function
 
-Private Function HasFont(ByVal part As Object, ByVal nm As String, ByVal k As Long) As Boolean
-    Dim r As Object
-    Set r = part.Duplicate
-    With r.Find
-        .ClearFormatting
-        .Text = ""
-        .Forward = True
-        .Wrap = 0
-        .Format = True
-        .MatchWildcards = False
-        If k = 1 Then .Font.Name = nm Else .Font.NameBi = nm
-        HasFont = .Execute
-    End With
+' Font names are read straight from the text. Word's own search by font misses a
+' document that uses one font throughout. good = "" only looks and changes nothing.
+Private Function FixPart(ByVal part As Object, ByVal bad As String, ByVal good As String) As Long
+    Dim p As Object
+    If OneFont(part) Then
+        FixPart = FixSpan(part, bad, good)
+        Exit Function
+    End If
+    For Each p In part.Paragraphs
+        FixPart = FixPart + FixSpan(p.Range, bad, good)
+        If FixPart > 0 And Len(good) = 0 Then Exit Function
+    Next
 End Function
 
-Private Sub FontReplace(ByVal part As Object, ByVal bad As String, ByVal good As String, ByVal k As Long, ByVal a As String, ByVal b As String)
-    Dim r As Object
-    Set r = part.Duplicate
-    With r.Find
-        .ClearFormatting
-        .Replacement.ClearFormatting
-        .Text = a
-        .Replacement.Text = b
-        .Forward = True
-        .Wrap = 0
-        .Format = True
-        .MatchCase = False
-        .MatchWholeWord = False
-        .MatchWildcards = False
-        If k = 1 Then .Font.Name = bad Else .Font.NameBi = bad
-        If Len(good) > 0 Then
-            If k = 1 Then .Replacement.Font.Name = good Else .Replacement.Font.NameBi = good
-        End If
-        .Execute Replace:=2
-    End With
-End Sub
+Private Function OneFont(ByVal r As Object) As Boolean
+    OneFont = Len(r.Font.Name) > 0 And Len(r.Font.NameBi) > 0
+End Function
+
+' Halves a span with mixed fonts until each piece has one font
+Private Function FixSpan(ByVal r As Object, ByVal bad As String, ByVal good As String) As Long
+    Dim half As Object, size As Long, middle As Long, latin As Boolean, thai As Boolean
+    size = r.End - r.Start
+    If OneFont(r) Or size < 2 Then
+        latin = (r.Font.Name = bad)
+        thai = (r.Font.NameBi = bad)
+        If Not latin And Not thai Then Exit Function
+        FixSpan = 1
+        If Len(good) = 0 Then Exit Function
+        If latin Then r.Font.Name = good
+        If thai Then r.Font.NameBi = good
+        ReplaceDigits r, True
+        Exit Function
+    End If
+    middle = r.Start + size \ 2
+    ' The second half first, so that the first half keeps its place
+    Set half = r.Duplicate
+    half.SetRange middle, r.End
+    If half.End - half.Start < size Then FixSpan = FixSpan(half, bad, good)
+    Set half = r.Duplicate
+    half.SetRange r.Start, middle
+    If half.End - half.Start < size Then FixSpan = FixSpan + FixSpan(half, bad, good)
+End Function
 
 ' ---------- Check ----------
 Private Function LinkDigits(ByVal target As Object) As Long
@@ -1263,7 +1269,7 @@ Private Function Report() As String
                 a = a - c
                 t = t + CountDigits(s, False)
                 If InStr(s, "   ") > 0 Then sp = sp + UBound(Split(s, "   "))
-                If Not bad Then bad = HasFont(part, BadFont(), 1) Or HasFont(part, BadFont(), 2)
+                If Not bad Then bad = FixPart(part, BadFont(), "") > 0
             End If
             Set part = part.NextStoryRange
         Loop
