@@ -1,7 +1,7 @@
 Attribute VB_Name = "DigitTools"
 Option Explicit
 
-' ThaiDigits for Microsoft Word 2.2 - created by Arthit Fischer
+' ThaiDigits for Microsoft Word 2.3 - created by Arthit Fischer
 ' {{...}} is Thai text; build.py turns it into U("hex") so the module does not
 ' depend on the code page of the PC.
 
@@ -19,7 +19,7 @@ Public Sub TD_Baht(control As Object): RunTool "baht": End Sub
 Public Sub TD_Date(control As Object): RunTool "date": End Sub
 Public Sub TD_Page(control As Object): RunTool "page": End Sub
 Public Sub TD_PageNo(control As Object): RunTool "pageno": End Sub
-Public Sub TD_FixFont(control As Object): RunTool "font": End Sub
+Public Sub TD_FixFont(control As Object): RunTool "fix" & control.Tag: End Sub
 Public Sub TD_DateShort(control As Object): RunTool "dateshort": End Sub
 Public Sub TD_DateBlank(control As Object): RunTool "dateblank": End Sub
 Public Sub TD_Year(control As Object): RunTool "year": End Sub
@@ -27,7 +27,7 @@ Public Sub TD_Form(control As Object): RunTool "form" & control.Tag: End Sub
 Public Sub TD_Bib(control As Object): RunTool "bib": End Sub
 Public Sub TD_Spell(control As Object): RunTool "spell": End Sub
 Public Sub TD_Clean(control As Object): RunTool "clean": End Sub
-Public Sub TD_Font16(control As Object): RunTool "font16": End Sub
+Public Sub TD_Font16(control As Object): RunTool "gov" & control.Tag: End Sub
 Public Sub TD_Para(control As Object): RunTool "para": End Sub
 Public Sub TD_MaskId(control As Object): RunTool "mask": End Sub
 Public Sub TD_Phrase(control As Object): RunTool "phrase" & control.Tag: End Sub
@@ -58,6 +58,16 @@ Private Sub Failed(ByVal s As String)
     MsgBox {{ทำรายการไม่สำเร็จ ถ้าเอกสารเปลี่ยนไปบางส่วน ให้กด Ctrl + Z}} & vbCrLf & s, 48, {{งานราชการ}}
 End Sub
 
+' One Ctrl+Z for the whole command; where Word lacks this, the command still runs
+Private Sub GroupUndo(ByVal starting As Boolean)
+    On Error Resume Next
+    If starting Then
+        Application.UndoRecord.StartCustomRecord {{งานราชการ}}
+    Else
+        Application.UndoRecord.EndCustomRecord
+    End If
+End Sub
+
 Private Sub OpenWeb(ByVal url As String)
     On Error GoTo Oops
     If Documents.Count > 0 Then
@@ -78,7 +88,7 @@ Private Sub RunTool(ByVal what As String)
         Tell Report()
         Exit Sub
     End If
-    Application.UndoRecord.StartCustomRecord {{งานราชการ}}
+    GroupUndo True
     undoOpen = True
     Select Case what
         Case "autothai": note = AutoNumbers(True)
@@ -91,18 +101,18 @@ Private Sub RunTool(ByVal what As String)
         Case "bib": note = BibParagraph()
         Case "spell": note = FixSpelling()
         Case "clean": note = CleanFile()
-        Case "font16": note = GovText()
+        Case "gov1", "gov2": note = GovText(CLng(Right$(what, 1)))
         Case "para": note = GovParagraph()
         Case "mask": note = MaskIds()
         Case "page": note = PageLayout()
         Case "pageno": note = PageNumber()
-        Case "font": note = FixFont()
+        Case "fix1", "fix2": note = FixFont(CLng(Right$(what, 1)))
         Case Else
             If Left$(what, 6) = "phrase" Then InsertPhrase CLng(Mid$(what, 7))
             If Left$(what, 4) = "form" Then note = InsertForm(CLng(Mid$(what, 5)))
     End Select
 Done:
-    If undoOpen Then Application.UndoRecord.EndCustomRecord
+    If undoOpen Then GroupUndo False
     If Len(note) > 0 Then Tell note
     Exit Sub
 Oops:
@@ -117,7 +127,7 @@ Private Sub RunDocument(ByVal toThai As Boolean)
     On Error GoTo Oops
     If Not Ready() Then Exit Sub
     Application.ScreenUpdating = False
-    Application.UndoRecord.StartCustomRecord {{งานราชการ}}
+    GroupUndo True
     undoOpen = True
     ' With field codes on screen, Find would also change the codes themselves
     hadCodes = ActiveWindow.View.ShowFieldCodes
@@ -137,7 +147,7 @@ Private Sub RunDocument(ByVal toThai As Boolean)
     ok = True
 Done:
     If hadCodes Then ActiveWindow.View.ShowFieldCodes = True
-    If undoOpen Then Application.UndoRecord.EndCustomRecord
+    If undoOpen Then GroupUndo False
     Application.ScreenUpdating = True
     If ok Then Finish n
     Exit Sub
@@ -155,7 +165,7 @@ Private Sub RunSelection(ByVal toThai As Boolean)
         Exit Sub
     End If
     Application.ScreenUpdating = False
-    Application.UndoRecord.StartCustomRecord {{งานราชการ}}
+    GroupUndo True
     undoOpen = True
     If Selection.Type = 4 Then
         For Each c In Selection.Cells
@@ -167,7 +177,7 @@ Private Sub RunSelection(ByVal toThai As Boolean)
     End If
     ok = True
 Done:
-    If undoOpen Then Application.UndoRecord.EndCustomRecord
+    If undoOpen Then GroupUndo False
     Application.ScreenUpdating = True
     If ok Then Finish n
     Exit Sub
@@ -947,14 +957,20 @@ Private Function NothingSelected() As Boolean
     NothingSelected = (Selection.Start = Selection.End)
 End Function
 
-Private Function GovText() As String
+Private Function GovText(ByVal which As Long) As String
+    Dim nm As String
     If NothingSelected() Then
         GovText = {{กรุณาเลือกข้อความก่อน}}
         Exit Function
     End If
+    nm = FontOnPc(which)
+    If Len(nm) = 0 Then
+        GovText = NoFont(which)
+        Exit Function
+    End If
     With Selection.Range.Font
-        .Name = GovFont()
-        .NameBi = GovFont()
+        .Name = nm
+        .NameBi = nm
         .Size = 16
         .SizeBi = 16
     End With
@@ -1125,20 +1141,33 @@ Private Function BadFont() As String
     BadFont = "TH SarabunIT" & ChrW(3673)
 End Function
 
-Private Function GovFont() As String
-    Dim f As Variant
-    GovFont = "TH SarabunPSK"
+' 1 TH SarabunPSK (newer copies call themselves TH Sarabun PSK), 2 TH Sarabun New; "" if this PC lacks it
+Private Function FontOnPc(ByVal which As Long) As String
+    Dim f As Variant, want As String
+    want = IIf(which = 2, "THSARABUNNEW", "THSARABUNPSK")
     For Each f In Application.FontNames
-        If StrComp(f, "TH SarabunPSK", 1) = 0 Then Exit Function
-    Next
-    For Each f In Application.FontNames
-        If StrComp(f, "TH Sarabun New", 1) = 0 Then GovFont = "TH Sarabun New"
+        If UCase$(Replace(f, " ", "")) = want Then FontOnPc = f
     Next
 End Function
 
-Private Function FixFont() As String
+Private Function NoFont(ByVal which As Long) As String
+    NoFont = {{เครื่องนี้ไม่มีฟอนต์ }} & IIf(which = 2, "TH Sarabun New", "TH SarabunPSK") & {{ ให้ติดตั้งฟอนต์ก่อน หรือเลือกอีกแบบ}}
+End Function
+
+' For letter forms and page numbers, where nobody picks a font
+Private Function GovFont() As String
+    GovFont = FontOnPc(1)
+    If Len(GovFont) = 0 Then GovFont = FontOnPc(2)
+    If Len(GovFont) = 0 Then GovFont = "TH SarabunPSK"
+End Function
+
+Private Function FixFont(ByVal which As Long) As String
     Dim story As Object, part As Object, st As Object, i As Long, k As Long, n As Long, good As String, bad As String
-    good = GovFont()
+    good = FontOnPc(which)
+    If Len(good) = 0 Then
+        FixFont = NoFont(which)
+        Exit Function
+    End If
     bad = BadFont()
     i = ActiveDocument.Sections(1).Headers(1).Range.StoryType
     For Each story In ActiveDocument.StoryRanges
