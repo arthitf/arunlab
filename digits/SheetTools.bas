@@ -1,7 +1,7 @@
 Attribute VB_Name = "SheetTools"
 Option Explicit
 
-' ThaiDigits for Microsoft Excel 1.0 - created by Arthit Fischer
+' ThaiDigits for Microsoft Excel 1.1 - created by Arthit Fischer
 ' Rule: a cell that holds a number keeps its value; only the way it is shown changes.
 ' Every change to a cell goes through Keep first, so UndoLast can put it back.
 
@@ -21,9 +21,9 @@ Public Sub TD_Date(control As Object): RunTool "date" & control.Tag: End Sub
 Public Sub TD_ToNumber(control As Object): RunTool "number": End Sub
 Public Sub TD_Trim(control As Object): RunTool "trim": End Sub
 Public Sub TD_Page(control As Object): RunTool "page" & control.Tag: End Sub
-Public Sub TD_Font16(control As Object): RunTool "font16": End Sub
+Public Sub TD_Font16(control As Object): RunTool "gov" & control.Tag: End Sub
 Public Sub TD_Check(control As Object): RunTool "check": End Sub
-Public Sub TD_FixFont(control As Object): RunTool "font": End Sub
+Public Sub TD_FixFont(control As Object): RunTool "fix" & control.Tag: End Sub
 Public Sub TD_Spell(control As Object): RunTool "spell": End Sub
 Public Sub TD_IdCheck(control As Object): RunTool "idcheck": End Sub
 Public Sub TD_MaskId(control As Object): RunTool "mask": End Sub
@@ -92,9 +92,9 @@ Public Function DoTool(ByVal what As String) As String
         Case "page1": DoTool = PageSetupFor(1)
         Case "page2": DoTool = PageSetupFor(2)
         Case "page3": DoTool = RepeatRows()
-        Case "font16": DoTool = GovText()
+        Case "gov1", "gov2": DoTool = GovText(CLng(Right$(what, 1)))
         Case "check": DoTool = Report()
-        Case "font": DoTool = FixFont()
+        Case "fix1", "fix2": DoTool = FixFont(CLng(Right$(what, 1)))
         Case "spell": DoTool = FixSpelling()
         Case "idcheck": DoTool = CheckIds()
         Case "mask": DoTool = MaskIds()
@@ -802,15 +802,25 @@ Private Function BadFont() As String
     BadFont = "TH SarabunIT" & ChrW(3673)
 End Function
 
-Private Function GovFont() As String
-    Dim a As Variant
-    GovFont = "TH SarabunPSK"
+Private Function GovFont(ByVal which As Long) As String
+    GovFont = IIf(which = 2, "TH Sarabun New", "TH SarabunPSK")
+End Function
+
+' Excel has no list of fonts, so look for the file; a miss is only a hint, not a reason to stop
+Private Function FontHint(ByVal which As Long) As String
+    Dim a As Variant, f As Variant, names As Variant
+    If InStr(Application.OperatingSystem, "Mac") > 0 Then Exit Function
+    If which = 2 Then
+        names = Array("THSarabun*New*.ttf", "TH Sarabun*New*.ttf")
+    Else
+        names = Array("THSarabun.ttf", "THSarabun_*.ttf", "THSarabun*PSK*.ttf", "TH Sarabun.ttf", "TH Sarabun*PSK*.ttf")
+    End If
     For Each a In Array(Environ$("WINDIR") & "\Fonts\", Environ$("LOCALAPPDATA") & "\Microsoft\Windows\Fonts\")
-        If HasFile(a & "THSarabun.ttf") Then Exit Function
+        For Each f In names
+            If HasFile(a & f) Then Exit Function
+        Next
     Next
-    For Each a In Array(Environ$("WINDIR") & "\Fonts\", Environ$("LOCALAPPDATA") & "\Microsoft\Windows\Fonts\")
-        If HasFile(a & "THSarabunNew.ttf") Then GovFont = "TH Sarabun New"
-    Next
+    FontHint = {{ไม่พบไฟล์ฟอนต์ }} & GovFont(which) & {{ ในเครื่องนี้ ถ้าตัวอักษรแสดงไม่ถูกต้อง ให้ติดตั้งฟอนต์ หรือเลือกอีกแบบ}}
 End Function
 
 Private Function HasFile(ByVal p As String) As Boolean
@@ -818,21 +828,21 @@ Private Function HasFile(ByVal p As String) As Boolean
     HasFile = Len(Dir$(p)) > 0
 End Function
 
-Private Function GovText() As String
-    Dim area As Object, c As Object, nm As String
+Private Function GovText(ByVal which As Long) As String
+    Dim area As Object, c As Object
     Set area = Target()
     If area Is Nothing Then
         GovText = {{กรุณาเลือกช่องที่มีข้อมูลก่อน}}
         Exit Function
     End If
-    nm = GovFont()
     BeginChange
     For Each c In area.Areas
         KeepFont c
     Next
-    area.Font.Name = nm
+    area.Font.Name = GovFont(which)
     area.Font.Size = 16
     area.EntireRow.AutoFit
+    GovText = FontHint(which)
 End Function
 
 Private Sub KeepFont(ByVal r As Object)
@@ -875,10 +885,10 @@ Private Function OpenSheets(ByRef locked As String) As Collection
     Next
 End Function
 
-Private Function FixFont() As String
-    Dim w As Variant, c As Variant, v As Variant, bad As String, good As String, n As Long, mixed As Long, locked As String, kind As Long, s As String, sheets As Collection, blocks As Collection, b As Variant
+Private Function FixFont(ByVal which As Long) As String
+    Dim hint As String, w As Variant, c As Variant, v As Variant, bad As String, good As String, n As Long, mixed As Long, locked As String, kind As Long, s As String, sheets As Collection, blocks As Collection, b As Variant
     bad = BadFont()
-    good = GovFont()
+    good = GovFont(which)
     Set sheets = OpenSheets(locked)
     BeginChange
     For Each w In sheets
@@ -904,6 +914,8 @@ Private Function FixFont() As String
         FixFont = {{ไม่พบฟอนต์ }} & bad
     Else
         FixFont = {{เปลี่ยนเป็น }} & good & " " & n & {{ ช่อง และแสดงเป็นเลขไทยแล้ว}}
+        hint = FontHint(which)
+        If Len(hint) > 0 Then FixFont = FixFont & vbCrLf & hint
     End If
     If mixed > 0 Then FixFont = FixFont & vbCrLf & {{มีช่องที่ใช้หลายฟอนต์ปนกัน }} & mixed & {{ ช่อง ให้ตรวจเอง}}
     FixFont = FixFont & locked
