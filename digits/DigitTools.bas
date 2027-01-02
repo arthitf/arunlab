@@ -1,7 +1,7 @@
 Attribute VB_Name = "DigitTools"
 Option Explicit
 
-' ThaiDigits for Microsoft Word 2.3.1 - created by Arthit Fischer
+' ThaiDigits for Microsoft Word 2.3.2 - created by Arthit Fischer
 ' {{...}} is Thai text; build.py turns it into U("hex") so the module does not
 ' depend on the code page of the PC.
 
@@ -113,6 +113,7 @@ Private Sub RunTool(ByVal what As String)
     End Select
 Done:
     If undoOpen Then GroupUndo False
+    Application.ScreenUpdating = True
     If Len(note) > 0 Then Tell note
     Exit Sub
 Oops:
@@ -282,15 +283,8 @@ End Sub
 Private Sub FindLinks(ByVal target As Object, ByVal key As String, ByVal leftChars As String, ByVal rightChars As String, ByVal keep As Collection)
     Dim r As Object, hit As Object, last As Long
     Set r = target.Duplicate
-    With r.Find
-        .ClearFormatting
-        .Text = key
-        .Forward = True
-        .Wrap = 0
-        .Format = False
-        .MatchCase = False
-        .MatchWildcards = False
-    End With
+    SetFind r, key
+    r.Find.MatchCase = False
     last = -1
     Do While r.Find.Execute
         If r.Start <= last Or Not r.InRange(target) Then Exit Do
@@ -381,16 +375,14 @@ Private Function InsertBaht() As String
         r.MoveEndWhile NumberChars(), 1073741823
     End If
     s = Digits(r.Text, False)
-    s = Replace(Replace(Replace(Replace(Replace(s, ",", ""), " ", ""), baht, ""), ChrW(160), ""), vbCr, "")
+    s = Replace(Replace(Replace(Replace(Replace(Replace(s, ",", ""), " ", ""), baht, ""), ChrW(160), ""), vbCr, ""), Chr$(7), "")
     If Right$(s, 1) = "." Then s = Left$(s, Len(s) - 1)
     words = BahtText(s)
     If Len(words) = 0 Then
         InsertBaht = {{กรุณาวางเคอร์เซอร์ที่จำนวนเงิน หรือเลือกจำนวนเงินก่อน เช่น 1,250.50}}
         Exit Function
     End If
-    Do While Right$(r.Text, 1) = vbCr Or Right$(r.Text, 1) = " " Or Right$(r.Text, 1) = "."
-        r.MoveEnd 1, -1
-    Loop
+    TrimPick r, "."
     If InStr(r.Text, baht) = 0 Then
         Set tail = r.Duplicate
         tail.Collapse 0
@@ -404,6 +396,29 @@ Private Function InsertBaht() As String
     r.InsertAfter " (" & words & ")"
     r.Collapse 0
     r.Select
+End Function
+
+' Drops spaces, paragraph marks and the end-of-cell mark from the end of a picked range
+Private Sub TrimPick(ByVal r As Object, ByVal also As String)
+    Do While r.End > r.Start
+        If InStr(" " & vbCr & Chr$(7) & also, Right$(r.Text, 1)) = 0 Then Exit Do
+        r.MoveEnd 1, -1
+    Loop
+End Sub
+
+' What is selected, as ranges. Selection.Range of a table column also covers its neighbours.
+Private Function Picked() As Collection
+    Dim found As New Collection, c As Object, r As Object
+    If Selection.Type = 4 Then
+        For Each c In Selection.Cells
+            Set r = c.Range
+            r.MoveEnd 1, -1
+            found.Add r
+        Next
+    Else
+        found.Add Selection.Range
+    End If
+    Set Picked = found
 End Function
 
 Private Function NumberChars() As String
@@ -481,10 +496,7 @@ Private Function InsertDate(ByVal short As Boolean) As String
         r.Select
         Exit Function
     End If
-    Do While Right$(r.Text, 1) = vbCr Or Right$(r.Text, 1) = " "
-        r.MoveEnd 1, -1
-        If r.Start = r.End Then Exit Do
-    Loop
+    TrimPick r, ""
     out = ParseDate(r.Text, short)
     If Len(out) = 0 Then
         InsertDate = {{อ่านวันที่ไม่ได้ ให้เลือกวันที่แบบ วัน/เดือน/ปี เช่น 31/12/2569 หรือไม่เลือกข้อความ เพื่อแทรกวันที่วันนี้}}
@@ -590,21 +602,36 @@ Public Function SwapYear(ByVal s As String) As String
 End Function
 
 Private Function SwapYears() As String
-    Dim list As Variant, i As Long, target As Object, r As Object, toBE As Boolean, a As String, b As String, last As Long, q As Object, ok As Boolean
+    Dim parts As Collection, r As Object, found As String, toBE As Boolean
     If NothingSelected() Then
         SwapYears = {{กรุณาเลือกข้อความที่มีปีก่อน เช่น พ.ศ. 2569}}
         Exit Function
     End If
-    Set target = Selection.Range
-    list = Split(FindYears(target.Text), "|")
-    If UBound(list) < 0 Then
+    Set parts = Picked()
+    For Each r In parts
+        If Len(found) = 0 Then found = FindYears(r.Text)
+    Next
+    If Len(found) = 0 Then
         SwapYears = {{ไม่พบปี 4 หลักในข้อความที่เลือก}}
         Exit Function
     End If
     ' The first year sets the direction, so a mixed selection ends up in one era
-    toBE = CLng(Digits(list(0), False)) < 2400
+    toBE = CLng(Digits(Left$(found, 4), False)) < 2400
+    For Each r In parts
+        SwapYearsIn r, toBE
+    Next
+End Function
+
+Private Sub SwapYearsIn(ByVal target As Object, ByVal toBE As Boolean)
+    Dim list As Variant, i As Long, r As Object, last As Long, q As Object, ok As Boolean
+    list = Split(FindYears(target.Text), "|")
     For i = 0 To UBound(list)
         If (CLng(Digits(list(i), False)) < 2400) = toBE Then
+            If target.Text = list(i) Then
+                ' Find on a range equal to the search text would run past the range
+                target.Text = SwapYear(CStr(list(i)))
+                Exit Sub
+            End If
             Set r = target.Duplicate
             SetFind r, CStr(list(i))
             last = -1
@@ -621,14 +648,12 @@ Private Function SwapYears() As String
             Loop
         End If
     Next
-    a = {{พ.ศ.}}
-    b = {{ค.ศ.}}
     If toBE Then
-        ReplaceText target, b, a
+        ReplaceText target, {{ค.ศ.}}, {{พ.ศ.}}
     Else
-        ReplaceText target, a, b
+        ReplaceText target, {{พ.ศ.}}, {{ค.ศ.}}
     End If
-End Function
+End Sub
 
 Private Sub SetFind(ByVal r As Object, ByVal s As String)
     With r.Find
@@ -639,7 +664,10 @@ Private Sub SetFind(ByVal r As Object, ByVal s As String)
         .Wrap = 0
         .Format = False
         .MatchCase = True
+        .MatchWholeWord = False
         .MatchWildcards = False
+        .MatchSoundsLike = False
+        .MatchAllWordForms = False
     End With
 End Sub
 
@@ -720,7 +748,7 @@ Private Function InsertForm(ByVal n As Long) As String
 End Function
 
 Private Sub FormLine(ByVal p As Object, ByVal kind As String)
-    Dim f As Object, parts As Variant, i As Long, pos As Long, r As Object, k As Long
+    Dim f As Object, parts As Variant, i As Long, pos As Long, r As Object, k As Long, nm As String
     If p.Range.ListFormat.ListType <> 0 Then p.Range.ListFormat.RemoveNumbers
     p.LeftIndent = 0
     p.RightIndent = 0
@@ -731,8 +759,9 @@ Private Sub FormLine(ByVal p As Object, ByVal kind As String)
     p.Alignment = 0
     p.TabStops.ClearAll
     Set f = p.Range.Font
-    f.Name = GovFont()
-    f.NameBi = GovFont()
+    nm = GovFont()
+    f.Name = nm
+    f.NameBi = nm
     f.Size = 16
     f.SizeBi = 16
     f.Bold = False
@@ -788,7 +817,7 @@ End Sub
 
 Private Function BibParagraph() As String
     Dim p As Object
-    For Each p In Selection.Range.Paragraphs
+    For Each p In Selection.Paragraphs
         If p.Range.ListFormat.ListType = 0 Then
             p.LeftIndent = CentimetersToPoints(1.27)
             p.RightIndent = 0
@@ -968,7 +997,7 @@ Private Function GovText(ByVal which As Long) As String
         GovText = NoFont(which)
         Exit Function
     End If
-    With Selection.Range.Font
+    With Selection.Font
         .Name = nm
         .NameBi = nm
         .Size = 16
@@ -978,7 +1007,7 @@ End Function
 
 Private Function GovParagraph() As String
     Dim p As Object
-    For Each p In Selection.Range.Paragraphs
+    For Each p In Selection.Paragraphs
         ' Numbered and bulleted paragraphs keep their own indents
         If p.Range.ListFormat.ListType = 0 Then
             p.LeftIndent = 0
@@ -1056,7 +1085,7 @@ Public Function MaskOne(ByVal s As String) As String
 End Function
 
 Private Function MaskIds() As String
-    Dim n As Long
+    Dim n As Long, rest As Long
     If ActiveDocument.TrackRevisions Or ActiveDocument.Revisions.Count > 0 Then
         MaskIds = {{ให้ปิดการติดตามการเปลี่ยนแปลง และยอมรับการแก้ไขทั้งหมดก่อน มิฉะนั้นเลขเดิมจะยังดูย้อนหลังได้}}
         Exit Function
@@ -1067,7 +1096,12 @@ Private Function MaskIds() As String
         Exit Function
     End If
     If MsgBox({{พบเลขประจำตัวประชาชน }} & n & {{ แห่ง ต้องการปิดเป็น x เหลือ 3 หลักท้ายหรือไม่ (ควรทำกับสำเนา)}}, 36, {{งานราชการ}}) <> 6 Then Exit Function
-    n = ScanIds(True)
+    ScanIds True
+    rest = ScanIds(False)
+    If rest > 0 Then
+        MaskIds = {{! ยังปิดไม่ได้ }} & rest & {{ แห่ง อย่าเพิ่งส่งไฟล์ ให้แก้ด้วยตนเองก่อน}}
+        Exit Function
+    End If
     MaskIds = {{ปิดแล้ว }} & n & {{ แห่ง กรุณาตรวจรูปภาพและเลขที่พิมพ์ผิดด้วยตนเอง}}
 End Function
 
@@ -1082,17 +1116,9 @@ Private Function ScanIds(ByVal change As Boolean) As Long
                 ScanIds = ScanIds + 1
                 If change Then
                     Set r = part.Duplicate
-                    With r.Find
-                        .ClearFormatting
-                        .Replacement.ClearFormatting
-                        .Text = found(i)
-                        .Replacement.Text = MaskOne(found(i))
-                        .Forward = True
-                        .Wrap = 0
-                        .Format = False
-                        .MatchWildcards = False
-                        .Execute Replace:=2
-                    End With
+                    SetFind r, CStr(found(i))
+                    r.Find.Replacement.Text = MaskOne(found(i))
+                    r.Find.Execute Replace:=2
                 End If
             Next
             Set part = part.NextStoryRange
@@ -1146,7 +1172,10 @@ Private Function FontOnPc(ByVal which As Long) As String
     Dim f As Variant, want As String
     want = IIf(which = 2, "THSARABUNNEW", "THSARABUNPSK")
     For Each f In Application.FontNames
-        If UCase$(Replace(f, " ", "")) = want Then FontOnPc = f
+        If UCase$(Replace(f, " ", "")) = want Then
+            FontOnPc = f
+            Exit Function
+        End If
     Next
 End Function
 
@@ -1169,13 +1198,16 @@ Private Function FixFont(ByVal which As Long) As String
         Exit Function
     End If
     bad = BadFont()
+    Application.ScreenUpdating = False
     ' Touching a header first makes Word list every header and footer story
     n = ActiveDocument.Sections(1).Headers(1).Range.StoryType
     n = 0
     For Each story In ActiveDocument.StoryRanges
         Set part = story
         Do While Not part Is Nothing
-            n = n + FixPart(part, bad, good)
+            ' Story 4 is comments, which belong to the people who wrote them
+            If part.StoryType <> 4 Then n = n + FixPart(part, bad, good)
+            If part.StoryType >= 6 And part.StoryType <= 11 Then n = n + FixShapes(part, bad, good)
             Set part = part.NextStoryRange
         Loop
     Next
@@ -1211,6 +1243,18 @@ Private Function FixPart(ByVal part As Object, ByVal bad As String, ByVal good A
     For Each p In part.Paragraphs
         FixPart = FixPart + FixSpan(p.Range, bad, good)
         If FixPart > 0 And Len(good) = 0 Then Exit Function
+    Next
+End Function
+
+' Text boxes inside headers and footers are not part of StoryRanges
+Private Function FixShapes(ByVal part As Object, ByVal bad As String, ByVal good As String) As Long
+    Dim s As Object, has As Boolean
+    On Error Resume Next
+    For Each s In part.ShapeRange
+        has = False
+        has = s.TextFrame.HasText
+        If has Then FixShapes = FixShapes + FixPart(s.TextFrame.TextRange, bad, good)
+        Err.Clear
     Next
 End Function
 
